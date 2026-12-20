@@ -5,6 +5,7 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INPUT_FILE = PROJECT_ROOT / "data" / "extracted" / "cin_data.csv"
 OUTPUT_FILE = PROJECT_ROOT / "data" / "transformed" / "cin_data_clean.csv"
+SOURCE_SHEET = "Sheet1"
 
 BINARY_COLUMNS = [
     "diabetes",
@@ -61,6 +62,17 @@ KEY_COLUMNS = [
     "earliest_post_ct_creatinine",
 ]
 
+ISSUE_COLUMNS = [
+    "source_sheet",
+    "source_row_number",
+    "source_id",
+    "column_name",
+    "issue_code",
+    "issue_message",
+    "severity",
+    "raw_value",
+]
+
 KDIGO_DELTA_THRESHOLD = 0.3
 KDIGO_RATIO_THRESHOLD = 1.5
 
@@ -71,8 +83,10 @@ def load_extracted(input_file=INPUT_FILE):
     return pd.read_csv(input_file)
 
 
-def drop_incomplete(data):
-    return data.dropna(subset=KEY_COLUMNS).reset_index(drop=True)
+def add_source_metadata(data):
+    data = data.copy()
+    data.insert(0, "source_row_number", range(2, len(data) + 2))
+    return data
 
 
 def normalize_binary_columns(data):
@@ -83,7 +97,7 @@ def normalize_binary_columns(data):
             .str.strip()
             .str.lower()
             .map(YES_NO_MAP)
-            .astype(bool)
+            .astype("boolean")
         )
     return data
 
@@ -95,7 +109,7 @@ def normalize_clinical_labels(data):
         .str.strip()
         .str.lower()
         .map(CIN_MAP)
-        .astype(bool)
+        .astype("boolean")
     )
     data["kdigo_aki"] = (
         data["kdigo_criteria"]
@@ -103,7 +117,7 @@ def normalize_clinical_labels(data):
         .str.strip()
         .str.lower()
         .map(KDIGO_MAP)
-        .astype(bool)
+        .astype("boolean")
     )
     return data.drop(columns=["cin_general_criteria", "kdigo_criteria"])
 
@@ -138,14 +152,80 @@ def derive_features(data):
     return data
 
 
-def transform_data(input_file=INPUT_FILE):
-    data = load_extracted(input_file)
-    data = drop_incomplete(data)
+def build_missing_issues(rejected):
+    issues = []
+    for _, row in rejected.iterrows():
+        for column in KEY_COLUMNS:
+            if pd.isna(row[column]):
+                issues.append({
+                    "source_sheet": SOURCE_SHEET,
+                    "source_row_number": int(row["source_row_number"]),
+                    "source_id": str(row["patient_id"]),
+                    "column_name": column,
+                    "issue_code": "missing_value",
+                    "issue_message": f"Missing required value in {column}",
+                    "severity": "error",
+                    "raw_value": None,
+                })
+    return issues
+
+
+def build_label_mismatch_issues(data):
+    issues = []
+    for _, row in data.iterrows():
+        if not bool(row["cin_label_agreement"]):
+            issues.append({
+                "source_sheet": SOURCE_SHEET,
+                "source_row_number": int(row["source_row_number"]),
+                "source_id": str(row["patient_id"]),
+                "column_name": "cin_general",
+                "issue_code": "cin_label_mismatch",
+                "issue_message": "Derived CIN does not match provided CIN label",
+                "severity": "warning",
+                "raw_value": {
+                    "provided": bool(row["cin_general"]),
+                    "derived": bool(row["derived_cin"]),
+                },
+            })
+        if not bool(row["kdigo_label_agreement"]):
+            issues.append({
+                "source_sheet": SOURCE_SHEET,
+                "source_row_number": int(row["source_row_number"]),
+                "source_id": str(row["patient_id"]),
+                "column_name": "kdigo_aki",
+                "issue_code": "kdigo_label_mismatch",
+                "issue_message": "Derived CIN does not match provided KDIGO label",
+                "severity": "warning",
+                "raw_value": {
+                    "provided": bool(row["kdigo_aki"]),
+                    "derived": bool(row["derived_cin"]),
+                },
+            })
+    return issues
+
+
+def transform_with_issues(input_file=INPUT_FILE):
+    raw = load_extracted(input_file)
+    raw = add_source_metadata(raw)
+
+    incomplete_mask = raw[KEY_COLUMNS].isna().any(axis=1)
+    rejected = raw[incomplete_mask]
+    issues = build_missing_issues(rejected)
+
+    data = raw[~incomplete_mask].reset_index(drop=True)
     data = normalize_binary_columns(data)
     data = normalize_clinical_labels(data)
     data = map_sex(data)
     data = cast_types(data)
     data = derive_features(data)
+
+    issues.extend(build_label_mismatch_issues(data))
+    issues_df = pd.DataFrame(issues, columns=ISSUE_COLUMNS)
+    return data, issues_df
+
+
+def transform_data(input_file=INPUT_FILE):
+    data, _ = transform_with_issues(input_file)
     return data
 
 
@@ -157,15 +237,21 @@ def save_data(data, output_file=OUTPUT_FILE):
 
 def main():
     raw = load_extracted()
-    data = transform_data()
+    data, issues = transform_with_issues()
     output_file = save_data(data)
 
     rows_dropped = len(raw) - len(data)
+    rejected_rows = issues.loc[
+        issues["severity"] == "error", "source_row_number"
+    ].nunique()
+    warnings = int((issues["severity"] == "warning").sum())
     cin_agreement = data["cin_label_agreement"].mean() * 100
     kdigo_agreement = data["kdigo_label_agreement"].mean() * 100
 
     print(f"Transformed {len(raw)} rows -> {len(data)} rows")
     print(f"Rows dropped (incomplete): {rows_dropped}")
+    print(f"Quality issues: {len(issues)} "
+          f"(rejected rows: {rejected_rows}, warnings: {warnings})")
     print(f"Columns: {len(data.columns)}")
     print(f"CIN label agreement: {cin_agreement:.1f}%")
     print(f"KDIGO label agreement: {kdigo_agreement:.1f}%")
