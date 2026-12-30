@@ -58,9 +58,8 @@ KDIGO_MAP = {
 }
 
 KEY_COLUMNS = [
-    "pc_aki_manual",
-    "earliest_post_ct_creatinine",
-]
+    "age", "sex", "weight", "egfr", "baseline_scr_mg_dl"
+    ]
 
 ISSUE_COLUMNS = [
     "source_sheet",
