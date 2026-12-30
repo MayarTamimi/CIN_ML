@@ -77,6 +77,8 @@ CIN_RATIO_THRESHOLD = 1.25
 KDIGO_DELTA_THRESHOLD = 0.3
 KDIGO_RATIO_THRESHOLD = 1.5
 
+MIN_PLAUSIBLE_WEIGHT_KG = 30
+
 
 def load_extracted(input_file=INPUT_FILE):
     if not input_file.exists():
@@ -213,6 +215,24 @@ def build_label_mismatch_issues(data):
             })
     return issues
 
+def build_weight_issues(data):
+    issues = []
+    suspicious = data[data["weight"] < MIN_PLAUSIBLE_WEIGHT_KG]
+    for _, row in suspicious.iterrows():
+        issues.append({
+            "source_sheet": SOURCE_SHEET,
+            "source_row_number": int(row["source_row_number"]),
+            "source_id": str(row["patient_id"]),
+            "column_name": "weight",
+            "issue_code": "implausible_weight",
+            "issue_message": (
+                f"Adult weight below {MIN_PLAUSIBLE_WEIGHT_KG} kg "
+                "is physically implausible"
+            ),
+            "severity": "warning",
+            "raw_value": float(row["weight"]),
+        })
+    return issues
 
 def transform_with_issues(input_file=INPUT_FILE):
     raw = load_extracted(input_file)
@@ -230,6 +250,7 @@ def transform_with_issues(input_file=INPUT_FILE):
     data = derive_features(data)
 
     issues.extend(build_label_mismatch_issues(data))
+    issues.extend(build_weight_issues(data))
     issues_df = pd.DataFrame(issues, columns=ISSUE_COLUMNS)
     return data, issues_df
 
