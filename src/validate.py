@@ -107,7 +107,58 @@ ALLOWED_DOMAINS = {
     "kdigo_criteria": {"aki", "no aki"},
 }
 
-YES_NO_DOMAIN = {"yes", "no"}
+YES_NO_DOMAIN = {"yes", "no", "true", "false"}
+
+PRE_CT_REQUIRED_COLUMNS = [
+    "patient_id",
+    "age",
+    "sex",
+    "weight",
+    "egfr",
+    "baseline_scr_mg_dl",
+    "diabetes",
+    "hypertension",
+    "heart_failure",
+    "ckd",
+    "coronary_artery_disease",
+    "peripheral_vascular_disease",
+    "liver_failure",
+    "anemia",
+    "cerebrovascular_disease",
+    "dyslipidemia",
+    "smoking_status",
+    "ct_type",
+    "ct_indication_group",
+    "prior_kidney_transplant",
+]
+
+PRE_CT_BINARY_COLUMNS = [
+    "diabetes",
+    "hypertension",
+    "heart_failure",
+    "ckd",
+    "coronary_artery_disease",
+    "peripheral_vascular_disease",
+    "liver_failure",
+    "anemia",
+    "cerebrovascular_disease",
+    "dyslipidemia",
+    "smoking_status",
+    "prior_kidney_transplant",
+]
+
+PRE_CT_NUMERIC_RANGES = {
+    "age": (18, 110),
+    "weight": (30, 200),
+    "egfr": (0, 200),
+    "baseline_scr_mg_dl": (0.1, 15),
+}
+
+PRE_CT_ALLOWED_DOMAINS = {
+    "sex": {"1", "2", "male", "female"},
+    "ct_type": ALLOWED_DOMAINS["ct_type"],
+    "ct_indication_group": ALLOWED_DOMAINS["ct_indication_group"],
+}
 
 FORBIDDEN_FEATURE_COLUMNS = {
     "patient_id",
@@ -277,6 +328,93 @@ def validate_data(data, source_sheet=SOURCE_SHEET):
         for column in RAW_BINARY_COLUMNS:
             value = row.get(column)
             if _is_missing(value):
+                continue
+            if _normalize_text(value) not in YES_NO_DOMAIN:
+                issues.append(_issue(
+                    row_number, source_id, column, "invalid_domain",
+                    f"{column}={value!r} is not Yes/No",
+                    "error", value,
+                ))
+
+    return pd.DataFrame(issues, columns=ISSUE_COLUMNS)
+
+
+def validate_pre_ct_schema(data):
+    missing = [
+        column for column in PRE_CT_REQUIRED_COLUMNS
+        if column not in data.columns
+    ]
+    if missing:
+        raise ValidationError(
+            "Missing pre-CT columns: " + ", ".join(missing)
+        )
+    if len(data) == 0:
+        raise ValidationError("Dataset contains no rows")
+    return True
+
+
+def _normalize_pre_ct_value(column, value):
+    if column == "sex":
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if float(value).is_integer():
+                return str(int(value))
+        return _normalize_text(value)
+    return _normalize_text(value)
+
+
+def validate_pre_ct_data(data, source_sheet=SOURCE_SHEET):
+    validate_pre_ct_schema(data)
+    frame = data.copy()
+    if "source_row_number" not in frame.columns:
+        frame.insert(0, "source_row_number", range(2, len(frame) + 2))
+
+    issues = []
+    for offset, (_, row) in enumerate(frame.iterrows()):
+        row_number = _row_number(frame, offset)
+        source_id = row.get("patient_id")
+
+        for column in PRE_CT_REQUIRED_COLUMNS:
+            if _is_missing(row.get(column)):
+                issues.append(_issue(
+                    row_number, source_id, column, "missing_value",
+                    f"Missing required pre-CT value in {column}",
+                    "error", None,
+                ))
+
+        for column, (low, high) in PRE_CT_NUMERIC_RANGES.items():
+            value = row.get(column)
+            if _is_missing(value):
+                continue
+            number = pd.to_numeric(value, errors="coerce")
+            if pd.isna(number):
+                issues.append(_issue(
+                    row_number, source_id, column, "invalid_numeric",
+                    f"{column} is not numeric", "error", value,
+                ))
+            elif number < low or number > high:
+                issues.append(_issue(
+                    row_number, source_id, column, "out_of_range",
+                    f"{column}={number} outside allowed range [{low}, {high}]",
+                    "error", value,
+                ))
+
+        for column, allowed in PRE_CT_ALLOWED_DOMAINS.items():
+            value = row.get(column)
+            if _is_missing(value):
+                continue
+            normalized = _normalize_pre_ct_value(column, value)
+            if normalized not in allowed:
+                issues.append(_issue(
+                    row_number, source_id, column, "invalid_domain",
+                    f"{column}={value!r} is not in allowed values",
+                    "error", value,
+                ))
+
+        for column in PRE_CT_BINARY_COLUMNS:
+            value = row.get(column)
+            if _is_missing(value):
+                continue
+            if isinstance(value, bool):
                 continue
             if _normalize_text(value) not in YES_NO_DOMAIN:
                 issues.append(_issue(

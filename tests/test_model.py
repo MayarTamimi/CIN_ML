@@ -11,16 +11,19 @@ os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
 os.environ.setdefault("SUPABASE_SECRET_KEY", "test-key")
 os.environ.setdefault("SUPABASE_BUCKET", "test-bucket")
 
+import joblib
 import numpy as np
 
 from src.build_dataset import SEVERITY_CLASSES, build_ml_dataset
 from src.model import (
+    DEFAULT_FLAG_THRESHOLD,
     assign_risk_tiers,
     binary_metrics,
     bootstrap_confidence_interval,
     expected_calibration_error,
     multiclass_metrics,
     run_modeling,
+    threshold_analysis,
     tier_analysis,
 )
 from sklearn.metrics import roc_auc_score
@@ -101,6 +104,29 @@ class MetricHelperTests(unittest.TestCase):
         self.assertGreaterEqual(first[0], 0.0)
         self.assertLessEqual(first[1], 1.0)
 
+    def test_threshold_analysis_counts_and_monotonic_metrics(self):
+        y = np.array([0, 0, 0, 1, 1, 1])
+        p = np.array([0.01, 0.02, 0.12, 0.16, 0.4, 0.9])
+        rows = threshold_analysis(y, p, thresholds=[0.15, 0.5])
+        by_threshold = {row["threshold"]: row for row in rows}
+
+        self.assertEqual(by_threshold[0.15]["true_positives"], 3)
+        self.assertEqual(by_threshold[0.15]["false_positives"], 0)
+        self.assertEqual(by_threshold[0.15]["true_negatives"], 3)
+        self.assertEqual(by_threshold[0.15]["false_negatives"], 0)
+        self.assertEqual(by_threshold[0.15]["sensitivity"], 1.0)
+        self.assertEqual(by_threshold[0.15]["specificity"], 1.0)
+        self.assertEqual(by_threshold[0.15]["precision"], 1.0)
+
+        self.assertEqual(by_threshold[0.5]["true_positives"], 1)
+        self.assertEqual(by_threshold[0.5]["false_negatives"], 2)
+        self.assertEqual(by_threshold[0.5]["flagged_count"], 1)
+        self.assertEqual(by_threshold[0.5]["flag_rate"], 1 / 6)
+        self.assertLess(
+            by_threshold[0.5]["sensitivity"],
+            by_threshold[0.15]["sensitivity"],
+        )
+
 
 class ModelingSmokeTests(unittest.TestCase):
 
@@ -121,7 +147,7 @@ class ModelingSmokeTests(unittest.TestCase):
             saved = json.loads(metrics_file.read_text(encoding="utf-8"))
 
             self.assertEqual(saved["rows"], 1346)
-            self.assertEqual(saved["feature_set_version"], "1.0.0")
+            self.assertEqual(saved["feature_set_version"], "1.1.0")
             self.assertIn("binary_models", saved)
             self.assertIn("multiclass_models", saved)
             self.assertEqual(
@@ -140,8 +166,54 @@ class ModelingSmokeTests(unittest.TestCase):
                 saved["multiclass_best_model"]["name"],
                 saved["multiclass_models"],
             )
+            self.assertIn(
+                "hist_gradient_boosting_calibrated",
+                saved["binary_models"],
+            )
+            self.assertEqual(saved["binary_best_model"]["status"], "primary")
+            self.assertEqual(
+                saved["multiclass_best_model"]["status"],
+                "experimental_secondary",
+            )
             self.assertIn("bootstrap_ci", saved["binary_best_model"])
             self.assertIn("tier_analysis_repeat0", saved["binary_best_model"])
+            self.assertIn(
+                "threshold_analysis_repeat0", saved["binary_best_model"]
+            )
+            self.assertEqual(
+                len(saved["binary_best_model"]["threshold_analysis_repeat0"]),
+                7,
+            )
+            self.assertIn("temporal_validation", saved)
+            self.assertEqual(saved["temporal_validation"]["cutoff_year"], 2023)
+            self.assertEqual(
+                saved["temporal_validation"]["train_rows"], 859
+            )
+            self.assertEqual(saved["temporal_validation"]["test_rows"], 487)
+            self.assertIn("feature_ablation", saved)
+            self.assertIn(
+                "permutation_importance", saved["binary_best_model"]
+            )
+
+            binary_artifact = joblib.load(
+                Path(saved["binary_best_model"]["artifact"])
+            )
+            self.assertEqual(binary_artifact["feature_set_version"], "1.1.0")
+            self.assertEqual(
+                binary_artifact["flag_threshold"], DEFAULT_FLAG_THRESHOLD
+            )
+            self.assertEqual(binary_artifact["status"], "primary")
+            self.assertEqual(
+                binary_artifact["risk_tier_thresholds"],
+                {"low_upper": 0.05, "medium_upper": 0.15},
+            )
+            multiclass_artifact = joblib.load(
+                Path(saved["multiclass_best_model"]["artifact"])
+            )
+            self.assertEqual(multiclass_artifact["classes"], SEVERITY_CLASSES)
+            self.assertEqual(
+                multiclass_artifact["status"], "experimental_secondary"
+            )
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INPUT_FILE = PROJECT_ROOT / "data" / "transformed" / "cin_data_clean.csv"
 OUTPUT_DIR = PROJECT_ROOT / "data" / "ml"
 
-FEATURE_SET_VERSION = "1.0.0"
+FEATURE_SET_VERSION = "1.1.0"
 
 CT_TYPES = [
     "Abdominal/Pelvic CT",
@@ -33,8 +33,6 @@ CT_INDICATION_GROUPS = [
     "Malignancy / Mass",
     "Trauma",
 ]
-
-EGFR_STAGES = ["G1", "G2", "G3a", "G3b", "G4", "G5"]
 
 BINARY_FEATURES = [
     "diabetes",
@@ -67,6 +65,7 @@ COMORBIDITY_COUNT_COLUMNS = [
 REQUIRED_CLEAN_COLUMNS = [
     "patient_id",
     "age",
+    "ct_date",
     "sex",
     "weight",
     "egfr",
@@ -78,8 +77,42 @@ REQUIRED_CLEAN_COLUMNS = [
     *BINARY_FEATURES,
 ]
 
+PRE_CT_INPUT_COLUMNS = [
+    "patient_id",
+    "age",
+    "sex",
+    "weight",
+    "egfr",
+    "baseline_scr_mg_dl",
+    *BINARY_FEATURES,
+    "ct_type",
+    "ct_indication_group",
+]
+
 TARGET_COLUMN = "target_cin"
 SEVERITY_COLUMN = "severity_label"
+TEMPORAL_CUTOFF_YEAR = 2023
+
+SEX_INPUT_MAP = {
+    "1": "male",
+    "2": "female",
+    "male": "male",
+    "female": "female",
+}
+
+YES_NO_INPUT_MAP = {
+    "yes": True,
+    "no": False,
+    "true": True,
+    "false": False,
+    "1": True,
+    "0": False,
+}
+
+_CT_TYPE_LOOKUP = {value.lower(): value for value in CT_TYPES}
+_CT_INDICATION_LOOKUP = {
+    value.lower(): value for value in CT_INDICATION_GROUPS
+}
 
 SEVERITY_CLASSES = ["no_cin", "cin_non_severe", "cin_severe"]
 
@@ -134,6 +167,43 @@ def validate_clean_schema(data):
     return True
 
 
+def _normalize_sex_value(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if float(value).is_integer():
+            key = str(int(value))
+        else:
+            key = str(value).strip().lower()
+    else:
+        key = str(value).strip().lower()
+    return SEX_INPUT_MAP.get(key, key)
+
+
+def normalize_pre_ct_input(data):
+    frame = data.copy()
+    frame["patient_id"] = frame["patient_id"].astype(str)
+    frame["sex"] = frame["sex"].map(_normalize_sex_value)
+    for column in ["age", "weight", "egfr", "baseline_scr_mg_dl"]:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    for column in BINARY_FEATURES:
+        frame[column] = (
+            frame[column]
+            .astype("string")
+            .str.strip()
+            .str.lower()
+            .map(YES_NO_INPUT_MAP)
+            .astype("boolean")
+        )
+    frame["ct_type"] = (
+        frame["ct_type"].astype("string").str.strip()
+        .map(lambda value: _CT_TYPE_LOOKUP.get(str(value).lower(), value))
+    )
+    frame["ct_indication_group"] = (
+        frame["ct_indication_group"].astype("string").str.strip()
+        .map(lambda value: _CT_INDICATION_LOOKUP.get(str(value).lower(), value))
+    )
+    return frame
+
+
 def compute_kdigo_stage(data):
     ratio = data["peak_creatinine_24_96h"] / data["baseline_scr_mg_dl"]
     delta = data["peak_creatinine_24_96h"] - data["baseline_scr_mg_dl"]
@@ -155,17 +225,6 @@ def compute_severity_label(data):
     severity = severity.mask(cin, "cin_non_severe")
     severity = severity.mask(cin & (stage >= 2), "cin_severe")
     return severity
-
-
-def egfr_stage(data):
-    egfr = data["egfr"]
-    result = pd.Series("G1", index=data.index, dtype="object")
-    result = result.mask(egfr < 90, "G2")
-    result = result.mask(egfr < 60, "G3a")
-    result = result.mask(egfr < 45, "G3b")
-    result = result.mask(egfr < 30, "G4")
-    result = result.mask(egfr < 15, "G5")
-    return result
 
 
 def engineer_features(data):
@@ -204,15 +263,14 @@ def engineer_features(data):
             data["ct_indication_group"] == indication
         ).astype(int)
 
-    stage = egfr_stage(data)
-    for stage_name in EGFR_STAGES:
-        features[f"egfr_stage_{_slug(stage_name)}"] = (
-            stage == stage_name
-        ).astype(int)
-
     features = features.astype(float)
     assert_leakage_safe_features(features.columns)
     return features
+
+
+def temporal_train_mask(ct_date, cutoff_year=TEMPORAL_CUTOFF_YEAR):
+    dates = pd.to_datetime(ct_date)
+    return dates.dt.year <= cutoff_year
 
 
 def build_ml_dataset(clean_df=None, input_file=INPUT_FILE):
@@ -231,25 +289,35 @@ def build_ml_dataset(clean_df=None, input_file=INPUT_FILE):
     severity.name = SEVERITY_COLUMN
     patient_id = data["patient_id"].astype(str)
     patient_id.name = "patient_id"
+    ct_date = pd.to_datetime(data["ct_date"])
+    ct_date.name = "ct_date"
 
-    metadata = build_manifest(clean_df, features, target, severity)
+    metadata = build_manifest(data, features, target, severity)
     return {
         "features": features,
         "target_cin": target,
         "severity_label": severity,
         "patient_id": patient_id,
+        "ct_date": ct_date,
         "metadata": metadata,
     }
 
 
 def build_manifest(clean_df, features, target, severity):
     counts = severity.value_counts().to_dict()
+    dates = pd.to_datetime(clean_df["ct_date"])
+    train_mask = temporal_train_mask(dates)
+    test_mask = ~train_mask
     payload = {
         "feature_set_version": FEATURE_SET_VERSION,
         "rows": int(len(features)),
         "feature_count": int(len(features.columns)),
         "feature_columns": list(features.columns),
         "excluded_from_features": EXCLUDED_FROM_FEATURES,
+        "date_range": {
+            "min": dates.min().strftime("%Y-%m-%d"),
+            "max": dates.max().strftime("%Y-%m-%d"),
+        },
         "target": {
             "column": TARGET_COLUMN,
             "source": "cin_general",
@@ -274,6 +342,13 @@ def build_manifest(clean_df, features, target, severity):
             "high": ">= 15%",
             "thresholds": RISK_TIER_THRESHOLDS,
         },
+        "temporal_validation": {
+            "cutoff_year": TEMPORAL_CUTOFF_YEAR,
+            "train_rows": int(train_mask.sum()),
+            "train_positives": int(target[train_mask.values].sum()),
+            "test_rows": int(test_mask.sum()),
+            "test_positives": int(target[test_mask.values].sum()),
+        },
     }
     return payload
 
@@ -296,6 +371,7 @@ def save_ml_dataset(dataset, output_dir=OUTPUT_DIR):
         "patient_id": dataset["patient_id"],
         TARGET_COLUMN: dataset["target_cin"],
         SEVERITY_COLUMN: dataset["severity_label"],
+        "ct_date": pd.to_datetime(dataset["ct_date"]).dt.strftime("%Y-%m-%d"),
     })
 
     features_file = output_dir / "ml_features.csv"

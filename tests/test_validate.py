@@ -14,10 +14,13 @@ import pandas as pd
 from src.extract import extract_data
 from src.validate import (
     FORBIDDEN_FEATURE_COLUMNS,
+    PRE_CT_REQUIRED_COLUMNS,
     ValidationError,
     assert_leakage_safe_features,
     count_error_rows,
     validate_data,
+    validate_pre_ct_data,
+    validate_pre_ct_schema,
     validate_schema,
 )
 
@@ -167,6 +170,57 @@ class ValidationTests(unittest.TestCase):
             {"missing_recoverable_label": 128},
         )
         self.assertEqual(count_error_rows(issues), 13)
+
+
+def make_pre_ct_row(**overrides):
+    row = {
+        column: RAW_BASE_ROW[column]
+        for column in PRE_CT_REQUIRED_COLUMNS
+    }
+    row.update(overrides)
+    return row
+
+
+class PreCtValidationTests(unittest.TestCase):
+
+    def test_valid_pre_ct_rows_have_no_issues(self):
+        rows = [
+            make_pre_ct_row(),
+            make_pre_ct_row(patient_id=2, sex="female", diabetes=True),
+            make_pre_ct_row(
+                patient_id=3, sex="male", ct_type="Cranial CT",
+                ct_indication_group="Trauma",
+            ),
+        ]
+        self.assertTrue(validate_pre_ct_data(pd.DataFrame(rows)).empty)
+
+    def test_pre_ct_schema_rejects_missing_columns_and_empty_data(self):
+        frame = pd.DataFrame([make_pre_ct_row()]).drop(columns=["egfr"])
+        with self.assertRaises(ValidationError):
+            validate_pre_ct_schema(frame)
+        with self.assertRaises(ValidationError):
+            validate_pre_ct_data(pd.DataFrame([make_pre_ct_row()]).iloc[0:0])
+
+    def test_pre_ct_validation_reports_ranges_domains_and_missing(self):
+        rows = [
+            make_pre_ct_row(patient_id="bad-row", age=150, sex="x", diabetes="maybe"),
+            make_pre_ct_row(patient_id="missing-row", weight=None, egfr="abc"),
+        ]
+        issues = validate_pre_ct_data(pd.DataFrame(rows))
+        errors = issues[issues["severity"] == "error"]
+        self.assertEqual(errors["issue_code"].tolist().count("out_of_range"), 1)
+        self.assertEqual(errors["issue_code"].tolist().count("invalid_numeric"), 1)
+        self.assertEqual(errors["issue_code"].tolist().count("missing_value"), 1)
+        self.assertEqual(errors["issue_code"].tolist().count("invalid_domain"), 2)
+        self.assertEqual(
+            set(errors["column_name"]),
+            {"age", "sex", "diabetes", "weight", "egfr"},
+        )
+
+    def test_pre_ct_validation_does_not_mutate_input(self):
+        frame = pd.DataFrame([make_pre_ct_row()])
+        validate_pre_ct_data(frame)
+        self.assertNotIn("source_row_number", frame.columns)
 
 
 if __name__ == "__main__":

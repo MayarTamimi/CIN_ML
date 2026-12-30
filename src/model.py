@@ -10,6 +10,7 @@ from sklearn.ensemble import (
     HistGradientBoostingClassifier,
     RandomForestClassifier,
 )
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score,
@@ -26,8 +27,10 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from src.build_dataset import (
+    FEATURE_SET_VERSION,
     SEVERITY_CLASSES,
     build_ml_dataset,
+    temporal_train_mask,
 )
 from src.validate import assert_leakage_safe_features
 
@@ -39,8 +42,10 @@ DEFAULT_N_SPLITS = 5
 DEFAULT_N_REPEATS = 2
 DEFAULT_INNER_SPLITS = 3
 DEFAULT_BOOTSTRAP = 200
-DEFAULT_FLAG_THRESHOLD = 0.5
+DEFAULT_IMPORTANCE_REPEATS = 10
+DEFAULT_FLAG_THRESHOLD = 0.15
 MAX_CALIBRATION_ECE = 0.10
+THRESHOLD_GRID = [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.50]
 
 
 def _safe_div(numerator, denominator):
@@ -98,6 +103,38 @@ def binary_metrics(y_true, y_proba, high_threshold, medium_low_threshold,
         "sensitivity_at_flag": flag_stats["sensitivity"],
         "specificity_at_flag": flag_stats["specificity"],
     }
+
+
+def threshold_analysis(y_true, y_proba, thresholds=None):
+    y_true = np.asarray(y_true).astype(int)
+    y_proba = np.clip(np.asarray(y_proba, dtype=float), 0.0, 1.0)
+    thresholds = list(thresholds or THRESHOLD_GRID)
+    total = len(y_true)
+    results = []
+    for threshold in thresholds:
+        predicted = y_proba >= threshold
+        tp = int(np.sum(predicted & (y_true == 1)))
+        fp = int(np.sum(predicted & (y_true == 0)))
+        fn = int(np.sum(~predicted & (y_true == 1)))
+        tn = int(np.sum(~predicted & (y_true == 0)))
+        sensitivity = _safe_div(tp, tp + fn)
+        specificity = _safe_div(tn, tn + fp)
+        precision = _safe_div(tp, tp + fp)
+        flagged = tp + fp
+        results.append({
+            "threshold": float(threshold),
+            "flagged_count": flagged,
+            "flag_rate": _safe_div(flagged, total),
+            "true_positives": tp,
+            "false_positives": fp,
+            "false_negatives": fn,
+            "true_negatives": tn,
+            "sensitivity": sensitivity,
+            "specificity": specificity,
+            "precision": precision,
+            "youden_j": sensitivity + specificity - 1.0,
+        })
+    return results
 
 
 def multiclass_metrics(y_true, y_pred, classes):
@@ -233,6 +270,19 @@ def _make_calibrated_random_forest():
     )
 
 
+def _make_calibrated_hist_gradient_boosting():
+    return CalibratedClassifierCV(
+        HistGradientBoostingClassifier(
+            max_iter=100,
+            max_depth=2,
+            class_weight=None,
+            random_state=DEFAULT_SEED,
+        ),
+        method="sigmoid",
+        cv=3,
+    )
+
+
 def binary_model_specs():
     return [
         {
@@ -284,6 +334,13 @@ def binary_model_specs():
             "param_grid": {
                 "max_depth": [2, 3],
             },
+        },
+        {
+            "name": "hist_gradient_boosting_calibrated",
+            "kind": "model",
+            "columns": None,
+            "estimator": _make_calibrated_hist_gradient_boosting,
+            "param_grid": None,
         },
     ]
 
@@ -368,7 +425,8 @@ def _fit_split(spec, X_train, y_train, inner_splits, seed, task):
 
 
 def _evaluate_binary(X, y, specs, n_splits, n_repeats, inner_splits, seed,
-                     low_upper, medium_upper):
+                     low_upper, medium_upper,
+                     flag_threshold=DEFAULT_FLAG_THRESHOLD):
     y = np.asarray(y).astype(int)
     n = len(y)
     outer = RepeatedStratifiedKFold(
@@ -406,6 +464,7 @@ def _evaluate_binary(X, y, specs, n_splits, n_repeats, inner_splits, seed,
                 oof[repeat_index],
                 high_threshold=medium_upper,
                 medium_low_threshold=low_upper,
+                flag_threshold=flag_threshold,
             ))
         results[spec["name"]] = {
             "spec": spec,
@@ -461,6 +520,141 @@ def _evaluate_multiclass(X, y, specs, n_splits, n_repeats, inner_splits, seed):
     return results, splits
 
 
+def evaluate_temporal_validation(X, y, ct_date, specs, cutoff_year,
+                                  inner_splits, seed, low_upper, medium_upper,
+                                  flag_threshold=DEFAULT_FLAG_THRESHOLD):
+    y = np.asarray(y).astype(int)
+    train_mask = temporal_train_mask(ct_date, cutoff_year).to_numpy()
+    train_positions = np.flatnonzero(train_mask)
+    test_positions = np.flatnonzero(~train_mask)
+    X_train = X.iloc[train_positions]
+    X_test = X.iloc[test_positions]
+    y_train = y[train_positions]
+    y_test = y[test_positions]
+
+    results = {}
+    for spec in specs:
+        model, columns, params = _fit_split(
+            spec, X_train, y_train, inner_splits, seed, "binary"
+        )
+        if spec["kind"] == "prevalence":
+            probability = np.full(len(test_positions), float(params))
+            fitted_params = {}
+        else:
+            probability = model.predict_proba(X_test[columns])[:, 1]
+            fitted_params = params
+        results[spec["name"]] = {
+            "params": fitted_params,
+            "metrics": binary_metrics(
+                y_test,
+                probability,
+                high_threshold=medium_upper,
+                medium_low_threshold=low_upper,
+                flag_threshold=flag_threshold,
+            ),
+            "tier_analysis": tier_analysis(
+                y_test, probability, low_upper, medium_upper
+            ),
+        }
+
+    return {
+        "cutoff_year": int(cutoff_year),
+        "train_rows": int(len(train_positions)),
+        "train_positives": int(y_train.sum()),
+        "train_prevalence": _safe_div(int(y_train.sum()), len(y_train)),
+        "test_rows": int(len(test_positions)),
+        "test_positives": int(y_test.sum()),
+        "test_prevalence": _safe_div(int(y_test.sum()), len(y_test)),
+        "models": results,
+    }
+
+
+def compute_permutation_importance(model, X, y, n_repeats=DEFAULT_IMPORTANCE_REPEATS,
+                                   seed=DEFAULT_SEED):
+    result = permutation_importance(
+        model,
+        X,
+        np.asarray(y).astype(int),
+        scoring="average_precision",
+        n_repeats=n_repeats,
+        random_state=seed,
+        n_jobs=1,
+    )
+    rows = []
+    for index, column in enumerate(X.columns):
+        rows.append({
+            "feature": column,
+            "importance_mean": float(result.importances_mean[index]),
+            "importance_std": float(result.importances_std[index]),
+        })
+    rows.sort(key=lambda row: row["importance_mean"], reverse=True)
+    return rows
+
+
+def run_feature_ablation(X, y, base_spec, n_splits, inner_splits, seed,
+                         low_upper, medium_upper,
+                         flag_threshold=DEFAULT_FLAG_THRESHOLD,
+                         n_repeats=DEFAULT_N_REPEATS):
+    if base_spec["kind"] != "model":
+        return {"status": "skipped", "reason": "baseline model is not feature-based"}
+    if base_spec["columns"] is not None:
+        return {
+            "status": "skipped",
+            "reason": "best model uses a fixed feature subset",
+        }
+
+    baseline_result, _ = _evaluate_binary(
+        X, y, [dict(base_spec)], n_splits, n_repeats, inner_splits, seed,
+        low_upper, medium_upper, flag_threshold=flag_threshold,
+    )
+    baseline_summary = baseline_result[base_spec["name"]]["summary"]
+
+    variants = {
+        "without_ct_indication_onehot": [
+            column for column in X.columns
+            if not column.startswith("ct_indication_")
+        ],
+    }
+    experiments = {}
+    for name, columns in variants.items():
+        variant_spec = dict(base_spec)
+        variant_spec["name"] = name
+        variant_spec["columns"] = None
+        variant_result, _ = _evaluate_binary(
+            X[columns], y, [variant_spec], n_splits, n_repeats, inner_splits,
+            seed, low_upper, medium_upper, flag_threshold=flag_threshold,
+        )
+        summary = variant_result[name]["summary"]
+        experiments[name] = {
+            "feature_count": int(len(columns)),
+            "dropped_columns": [
+                column for column in X.columns if column not in columns
+            ],
+            "summary": summary,
+            "delta_pr_auc": (
+                summary["pr_auc"]["mean"] - baseline_summary["pr_auc"]["mean"]
+            ),
+            "delta_ece": (
+                summary["ece"]["mean"] - baseline_summary["ece"]["mean"]
+            ),
+            "cv_favorable": bool(
+                summary["pr_auc"]["mean"] > baseline_summary["pr_auc"]["mean"]
+                and summary["ece"]["mean"] <= MAX_CALIBRATION_ECE
+            ),
+        }
+
+    return {
+        "status": "completed",
+        "n_repeats": int(n_repeats),
+        "baseline": {
+            "name": base_spec["name"],
+            "feature_count": int(X.shape[1]),
+            "summary": baseline_summary,
+        },
+        "variants": experiments,
+    }
+
+
 def _summarize_metrics(repeat_metrics):
     summary = {}
     for key in repeat_metrics[0]:
@@ -486,7 +680,8 @@ def _to_jsonable(value):
     return value
 
 
-def _finalize_model(spec, X, y, inner_splits, seed, task, output_path):
+def _finalize_model(spec, X, y, inner_splits, seed, task, output_path,
+                    artifact_metadata=None):
     if spec["kind"] in {"prevalence", "majority"}:
         return None, {"columns": None, "params": None, "baseline": spec["kind"]}
     model, columns, params = _fit_split(
@@ -497,14 +692,21 @@ def _finalize_model(spec, X, y, inner_splits, seed, task, output_path):
         "model": model,
         "feature_columns": columns,
         "params": params,
+        "task": task,
+        "feature_set_version": FEATURE_SET_VERSION,
     }
+    if artifact_metadata:
+        artifact.update(artifact_metadata)
     joblib.dump(artifact, output_path)
     return artifact, {"columns": columns, "params": params}
 
 
 def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
                  n_repeats=DEFAULT_N_REPEATS, inner_splits=DEFAULT_INNER_SPLITS,
-                 bootstrap=DEFAULT_BOOTSTRAP, seed=DEFAULT_SEED):
+                 bootstrap=DEFAULT_BOOTSTRAP, seed=DEFAULT_SEED,
+                 importance_repeats=DEFAULT_IMPORTANCE_REPEATS,
+                 flag_threshold=DEFAULT_FLAG_THRESHOLD,
+                 enable_feature_ablation=True):
     if dataset is None:
         dataset = build_ml_dataset()
 
@@ -522,7 +724,7 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
     binary_results, _ = _evaluate_binary(
         X, y_binary, binary_model_specs(),
         n_splits, n_repeats, inner_splits, seed,
-        low_upper, medium_upper,
+        low_upper, medium_upper, flag_threshold=flag_threshold,
     )
     multiclass_results, _ = _evaluate_multiclass(
         X, y_multiclass, multiclass_model_specs(),
@@ -562,6 +764,36 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
     best_tiers = tier_analysis(
         y_binary, best_binary_oof, low_upper, medium_upper
     )
+    best_thresholds = threshold_analysis(
+        y_binary, best_binary_oof, THRESHOLD_GRID
+    )
+
+    ct_date = dataset.get("ct_date")
+    if ct_date is not None:
+        temporal_validation = evaluate_temporal_validation(
+            X, y_binary, ct_date, binary_model_specs(),
+            metadata.get("temporal_validation", {}).get("cutoff_year", 2023),
+            inner_splits, seed, low_upper, medium_upper,
+            flag_threshold=flag_threshold,
+        )
+        temporal_validation["selected_model_name"] = best_binary_name
+        temporal_validation["selected_model"] = (
+            temporal_validation["models"].get(best_binary_name)
+        )
+    else:
+        temporal_validation = {
+            "status": "skipped",
+            "reason": "dataset has no ct_date metadata",
+        }
+
+    if enable_feature_ablation:
+        feature_ablation = run_feature_ablation(
+            X, y_binary, binary_results[best_binary_name]["spec"],
+            n_splits, inner_splits, seed, low_upper, medium_upper,
+            flag_threshold=flag_threshold, n_repeats=n_repeats,
+        )
+    else:
+        feature_ablation = {"status": "disabled"}
 
     best_multiclass_oof = multiclass_results[best_multiclass_name]["oof"][0]
     confusion = confusion_matrix(
@@ -575,12 +807,38 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
         binary_results[best_binary_name]["spec"],
         X, y_binary, inner_splits, seed, "binary",
         output_dir / "best_binary_model.joblib",
+        artifact_metadata={
+            "status": "primary",
+            "positive_class": "cin_general",
+            "risk_tier_thresholds": metadata["risk_tiers"]["thresholds"],
+            "flag_threshold": flag_threshold,
+        },
     )
     multiclass_artifact, multiclass_final = _finalize_model(
         multiclass_results[best_multiclass_name]["spec"],
         X, y_multiclass, inner_splits, seed, "multiclass",
         output_dir / "best_3class_model.joblib",
+        artifact_metadata={
+            "status": "experimental_secondary",
+            "classes": SEVERITY_CLASSES,
+        },
     )
+
+    permutation_importance_payload = None
+    if binary_artifact is not None:
+        columns = binary_artifact["feature_columns"]
+        permutation_importance_payload = {
+            "scope": "full_dataset_final_model",
+            "scoring": "average_precision",
+            "n_repeats": int(importance_repeats),
+            "features": compute_permutation_importance(
+                binary_artifact["model"],
+                X[columns],
+                y_binary,
+                n_repeats=importance_repeats,
+                seed=seed,
+            ),
+        }
 
     metrics_payload = {
         "feature_set_version": metadata["feature_set_version"],
@@ -593,12 +851,18 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
             "n_repeats": n_repeats,
             "inner_splits": inner_splits,
             "bootstrap": bootstrap,
+            "importance_repeats": importance_repeats,
             "seed": seed,
             "binary_scoring": "average_precision",
             "multiclass_scoring": "f1_macro",
             "nested_cv": True,
-            "flag_threshold": DEFAULT_FLAG_THRESHOLD,
+            "flag_threshold": flag_threshold,
+            "threshold_grid": THRESHOLD_GRID,
             "max_calibration_ece": MAX_CALIBRATION_ECE,
+            "temporal_cutoff_year": metadata.get(
+                "temporal_validation", {}
+            ).get("cutoff_year"),
+            "feature_ablation_enabled": bool(enable_feature_ablation),
         },
         "binary_models": {
             name: result["summary"]
@@ -606,20 +870,35 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
         },
         "binary_best_model": {
             "name": best_binary_name,
+            "status": "primary",
             "final": binary_final,
             "bootstrap_ci": best_binary_ci,
             "tier_analysis_repeat0": best_tiers,
+            "threshold_analysis_repeat0": best_thresholds,
+            "temporal_validation": (
+                temporal_validation.get("selected_model")
+                if temporal_validation.get("status") != "skipped"
+                else None
+            ),
+            "permutation_importance": permutation_importance_payload,
             "artifact": (
                 str(output_dir / "best_binary_model.joblib")
                 if binary_artifact is not None else None
             ),
         },
+        "temporal_validation": temporal_validation,
+        "feature_ablation": feature_ablation,
         "multiclass_models": {
             name: result["summary"]
             for name, result in multiclass_results.items()
         },
         "multiclass_best_model": {
             "name": best_multiclass_name,
+            "status": "experimental_secondary",
+            "note": (
+                "Severe CIN class is sparse; treat severity output as "
+                "experimental and not as the primary screening decision"
+            ),
             "final": multiclass_final,
             "classes": SEVERITY_CLASSES,
             "confusion_matrix_repeat0": confusion.tolist(),
@@ -673,8 +952,65 @@ def _print_summary(payload):
             f"({row['share']:.1%}), observed CIN={row['observed_cin_rate']:.1%}, "
             f"mean predicted={row['mean_predicted_risk']:.1%}"
         )
+    temporal = best.get("temporal_validation")
+    if temporal:
+        temporal_metrics = temporal["metrics"]
+        t = payload["temporal_validation"]
+        print(
+            f"  temporal validation ({t['cutoff_year']} cutoff: "
+            f"{t['train_rows']} train / {t['test_rows']} test):"
+        )
+        print(
+            f"    PR-AUC {temporal_metrics['pr_auc']:.4f} "
+            f"| ROC-AUC {temporal_metrics['roc_auc']:.4f} "
+            f"| Brier {temporal_metrics['brier']:.4f} "
+            f"| ECE {temporal_metrics['ece']:.4f}"
+        )
+        for row in temporal["tier_analysis"]:
+            print(
+                f"    {row['tier']}: n={row['count']} "
+                f"observed CIN={row['observed_cin_rate']:.1%}, "
+                f"mean predicted={row['mean_predicted_risk']:.1%}"
+            )
+    print("  threshold analysis (repeat 0 OOF):")
+    for row in best["threshold_analysis_repeat0"]:
+        print(
+            f"    >= {row['threshold']:.2f}: flagged={row['flagged_count']} "
+            f"({row['flag_rate']:.1%}), sensitivity={row['sensitivity']:.1%}, "
+            f"specificity={row['specificity']:.1%}, "
+            f"precision={row['precision']:.1%}, Youden J={row['youden_j']:.3f}"
+        )
+    importance = best.get("permutation_importance")
+    if importance:
+        print("  top permutation importance features (average_precision):")
+        for row in importance["features"][:10]:
+            print(
+                f"    {row['feature']}: "
+                f"{row['importance_mean']:.4f} +/- {row['importance_std']:.4f}"
+            )
+    ablation = payload.get("feature_ablation", {})
+    if ablation.get("status") == "completed":
+        print("  feature ablation (nested repeated CV):")
+        baseline = ablation["baseline"]["summary"]["pr_auc"]["mean"]
+        baseline_ece = ablation["baseline"]["summary"]["ece"]["mean"]
+        print(
+            f"    baseline ({ablation['baseline']['feature_count']} features): "
+            f"PR-AUC {baseline:.4f}, ECE {baseline_ece:.4f}"
+        )
+        for name, variant in ablation["variants"].items():
+            print(
+                f"    {name} ({variant['feature_count']} features): "
+                f"PR-AUC {variant['summary']['pr_auc']['mean']:.4f} "
+                f"(delta {variant['delta_pr_auc']:+.4f}), "
+                f"ECE {variant['summary']['ece']['mean']:.4f} "
+                f"(delta {variant['delta_ece']:+.4f}), "
+                f"cv_favorable={variant['cv_favorable']}"
+            )
+    elif ablation.get("status") != "completed":
+        print(f"  feature ablation: {ablation.get('status')} "
+              f"({ablation.get('reason', '')})")
     print()
-    print("3-class model comparison (macro F1 mean +/- std):")
+    print("3-class model comparison (experimental secondary; macro F1 mean +/- std):")
     for name, summary in payload["multiclass_models"].items():
         macro = summary["macro_f1"]
         balanced = summary["balanced_accuracy"]
@@ -699,6 +1035,15 @@ def main():
     parser.add_argument("--inner-splits", type=int, default=DEFAULT_INNER_SPLITS)
     parser.add_argument("--bootstrap", type=int, default=DEFAULT_BOOTSTRAP)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument(
+        "--importance-repeats", type=int, default=DEFAULT_IMPORTANCE_REPEATS
+    )
+    parser.add_argument(
+        "--flag-threshold", type=float, default=DEFAULT_FLAG_THRESHOLD
+    )
+    parser.add_argument(
+        "--disable-feature-ablation", action="store_true"
+    )
     args = parser.parse_args()
 
     payload = run_modeling(
@@ -708,6 +1053,9 @@ def main():
         inner_splits=args.inner_splits,
         bootstrap=args.bootstrap,
         seed=args.seed,
+        importance_repeats=args.importance_repeats,
+        flag_threshold=args.flag_threshold,
+        enable_feature_ablation=not args.disable_feature_ablation,
     )
     _print_summary(payload)
 
