@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from src.transform import INPUT_FILE, transform_with_issues
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
@@ -166,15 +168,15 @@ class TransformTests(unittest.TestCase):
         )
         self.assertTrue((issues["severity"] == "warning").all())
 
-    def test_rejects_rows_missing_key_fields_and_records_issues(self):
+    def test_rejects_rows_missing_pre_ct_fields_and_records_issues(self):
         rows = [
             make_row(patient_id="10"),
-            make_row(patient_id="11", pc_aki_manual=None),
-            make_row(patient_id="12", earliest_post_ct_creatinine=None),
+            make_row(patient_id="11", egfr=None),
+            make_row(patient_id="12", weight=None),
             make_row(
                 patient_id="13",
-                pc_aki_manual=None,
-                earliest_post_ct_creatinine=None,
+                egfr=None,
+                baseline_scr_mg_dl=None,
             ),
         ]
 
@@ -190,14 +192,24 @@ class TransformTests(unittest.TestCase):
             [3, 4, 5, 5],
         )
         self.assertEqual(count_rejected_rows(issues), 3)
+        
 
+    @unittest.skipUnless(
+        INPUT_FILE.exists(),
+        "needs local data/extracted/cin_data.csv (run src.extract first)",
+    )
     def test_real_extracted_dataset(self):
         clean, issues = transform_with_issues()
 
-        self.assertEqual(len(clean), 1231)
+        self.assertEqual(len(clean), 1359)
         self.assertEqual(len(clean.columns), 38)
-        self.assertEqual(len(issues), 185)
-        self.assertEqual(count_rejected_rows(issues), 128)
+        self.assertEqual(int(clean["cin_general"].sum()), 161)
+        self.assertEqual(count_rejected_rows(issues), 0)
+        self.assertEqual(
+            issues["issue_code"].value_counts().to_dict(),
+            {"implausible_weight": 12, "kdigo_label_mismatch": 6},
+        )
+        self.assertTrue(clean["cin_label_agreement"].all())
         self.assertIn("source_row_number", clean.columns)
         self.assertEqual(clean["source_row_number"].min(), 2)
 
