@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from src.transform import INPUT_FILE, transform_with_issues
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
@@ -166,15 +168,15 @@ class TransformTests(unittest.TestCase):
         )
         self.assertTrue((issues["severity"] == "warning").all())
 
-    def test_rejects_rows_missing_key_fields_and_records_issues(self):
+    def test_rejects_rows_missing_pre_ct_fields_and_records_issues(self):
         rows = [
             make_row(patient_id="10"),
-            make_row(patient_id="11", pc_aki_manual=None),
-            make_row(patient_id="12", earliest_post_ct_creatinine=None),
+            make_row(patient_id="11", egfr=None),
+            make_row(patient_id="12", weight=None),
             make_row(
                 patient_id="13",
-                pc_aki_manual=None,
-                earliest_post_ct_creatinine=None,
+                egfr=None,
+                baseline_scr_mg_dl=None,
             ),
         ]
 
@@ -190,14 +192,89 @@ class TransformTests(unittest.TestCase):
             [3, 4, 5, 5],
         )
         self.assertEqual(count_rejected_rows(issues), 3)
+    def test_rows_missing_post_ct_fields_are_kept(self):
+        # NEW: post-CT / manual-label columns must never remove a patient.
+        rows = [
+            make_row(patient_id="20", pc_aki_manual=None),
+            make_row(patient_id="21", earliest_post_ct_creatinine=None),
+            make_row(
+                patient_id="22",
+                pc_aki_manual=None,
+                earliest_post_ct_creatinine=None,
+            ),
+        ]
 
+        clean, issues = transform_rows(rows)
+
+        self.assertEqual(clean["patient_id"].tolist(), ["20", "21", "22"])
+        self.assertNotIn("missing_value", set(issues["issue_code"]))
+        self.assertEqual(count_rejected_rows(issues), 0)
+        self.assertTrue(pd.isna(clean.loc[0, "pc_aki_manual"]))
+        self.assertTrue(pd.isna(clean.loc[1, "earliest_post_ct_creatinine"]))
+
+    def test_cin_and_kdigo_use_different_thresholds(self):
+        # NEW: CIN rule   = delta >= 0.5 or ratio >= 1.25
+        #      KDIGO rule = delta >= 0.3 or ratio >= 1.5
+        rows = [
+            # delta 0.4, ratio 1.2 -> KDIGO yes, CIN no
+            make_row(
+                patient_id="30",
+                baseline_scr_mg_dl=2.0,
+                peak_creatinine_24_96h=2.4,
+                cin_general_criteria="No CIN",
+                kdigo_criteria="AKI",
+            ),
+            # delta 0.12, ratio 1.3 -> CIN yes (ratio), KDIGO no
+            make_row(
+                patient_id="31",
+                baseline_scr_mg_dl=0.4,
+                peak_creatinine_24_96h=0.52,
+                cin_general_criteria="CIN",
+                kdigo_criteria="No AKI",
+            ),
+        ]
+
+        clean, issues = transform_rows(rows)
+
+        self.assertFalse(clean.loc[0, "derived_cin"])
+        self.assertTrue(clean.loc[1, "derived_cin"])
+        self.assertTrue(clean["cin_label_agreement"].all())
+        self.assertTrue(clean["kdigo_label_agreement"].all())
+        self.assertEqual(len(issues), 0)
+
+    def test_implausible_weight_is_logged_and_not_changed(self):
+        # NEW: weight < 30 kg is only a warning. The value stays as it is.
+        rows = [
+            make_row(patient_id="40", weight=20.0),
+            make_row(patient_id="41", weight=70.0),
+        ]
+
+        clean, issues = transform_rows(rows)
+
+        self.assertEqual(clean["weight"].tolist(), [20.0, 70.0])
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues.loc[0, "issue_code"], "implausible_weight")
+        self.assertEqual(issues.loc[0, "severity"], "warning")
+        self.assertEqual(issues.loc[0, "source_id"], "40")
+        self.assertEqual(issues.loc[0, "raw_value"], 20.0)
+        self.assertEqual(count_rejected_rows(issues), 0)    
+
+    @unittest.skipUnless(
+        INPUT_FILE.exists(),
+        "needs local data/extracted/cin_data.csv (run src.extract first)",
+    )
     def test_real_extracted_dataset(self):
         clean, issues = transform_with_issues()
 
-        self.assertEqual(len(clean), 1231)
+        self.assertEqual(len(clean), 1359)
         self.assertEqual(len(clean.columns), 38)
-        self.assertEqual(len(issues), 185)
-        self.assertEqual(count_rejected_rows(issues), 128)
+        self.assertEqual(int(clean["cin_general"].sum()), 161)
+        self.assertEqual(count_rejected_rows(issues), 0)
+        self.assertEqual(
+            issues["issue_code"].value_counts().to_dict(),
+            {"implausible_weight": 12, "kdigo_label_mismatch": 6},
+        )
+        self.assertTrue(clean["cin_label_agreement"].all())
         self.assertIn("source_row_number", clean.columns)
         self.assertEqual(clean["source_row_number"].min(), 2)
 
