@@ -1,6 +1,15 @@
+# ---- ETL pipeline (src/) ----
 supabase==2.34.3
 python-dotenv==1.2.4
 pandas==3.1.1
 openpyxl==3.1.5
 joblib==1.6.0
 scikit-learn==1.10.0
+
+# ---- Machine learning notebook (notebooks/) ----
+numpy>=1.26
+matplotlib>=3.7
+seaborn>=0.13
+jupyter>=1.0
+nbconvert>=7.0
+ipykernel>=6.0
