@@ -1,0 +1,1885 @@
+{
+  "feature_set_version": "2.0.0",
+  "feature_policy": "Explicit 19-feature pre-CT whitelist from CA_AKI_Analysis.ipynb",
+  "modeling_reference": "CA_AKI_Analysis.ipynb",
+  "feature_columns": [
+    "age",
+    "sex",
+    "weight",
+    "egfr",
+    "baseline_scr_mg_dl",
+    "diabetes",
+    "hypertension",
+    "heart_failure",
+    "ckd",
+    "coronary_artery_disease",
+    "peripheral_vascular_disease",
+    "liver_failure",
+    "anemia",
+    "cerebrovascular_disease",
+    "dyslipidemia",
+    "smoking_status",
+    "prior_kidney_transplant",
+    "ct_type",
+    "ct_indication_group"
+  ],
+  "rows": 1359,
+  "target": {
+    "column": "target_cin",
+    "source": "cin_general",
+    "definition": "Provided CIN label (CIN vs No CIN)",
+    "positives": 161,
+    "prevalence": 0.118469
+  },
+  "risk_tiers": {
+    "low": "< 5%",
+    "medium": "5% to < 15%",
+    "high": ">= 15%",
+    "thresholds": {
+      "low_upper": 0.05,
+      "medium_upper": 0.15
+    }
+  },
+  "preprocessing": {
+    "numeric_features": [
+      "age",
+      "weight",
+      "egfr",
+      "baseline_scr_mg_dl"
+    ],
+    "binary_features": [
+      "diabetes",
+      "hypertension",
+      "heart_failure",
+      "ckd",
+      "coronary_artery_disease",
+      "peripheral_vascular_disease",
+      "liver_failure",
+      "anemia",
+      "cerebrovascular_disease",
+      "dyslipidemia",
+      "smoking_status",
+      "prior_kidney_transplant"
+    ],
+    "categorical_features": [
+      "sex",
+      "ct_type",
+      "ct_indication_group"
+    ],
+    "numeric_imputer": "median fitted inside model pipeline per fold",
+    "categorical_encoder": "OneHotEncoder(handle_unknown='ignore') fitted inside model pipeline per fold",
+    "scaling": "StandardScaler for logistic_regression only",
+    "min_plausible_weight_kg": 30,
+    "weight_rule": "weights below 30 kg are set to missing and median-imputed inside the model pipeline",
+    "implausible_weight_count": 12
+  },
+  "evaluation": {
+    "n_splits": 5,
+    "n_repeats": 2,
+    "inner_splits": 3,
+    "bootstrap": 200,
+    "importance_repeats": 10,
+    "seed": 42,
+    "binary_scoring": "average_precision",
+    "multiclass_scoring": "f1_macro",
+    "nested_cv": true,
+    "flag_threshold": 0.15,
+    "threshold_grid": [
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.5
+    ],
+    "max_calibration_ece": 0.1,
+    "temporal_cutoff_year": 2023,
+    "feature_ablation_enabled": true
+  },
+  "explainability": {
+    "reference_notebook": "CA_AKI_Analysis.ipynb",
+    "permutation_importance": {
+      "scope": "full_dataset_final_model",
+      "scoring": "roc_auc",
+      "n_repeats": 10,
+      "features": [
+        {
+          "feature": "age",
+          "importance_mean": 0.0901124026586754,
+          "importance_std": 0.005545375577583296
+        },
+        {
+          "feature": "baseline_scr_mg_dl",
+          "importance_mean": 0.06514376963676517,
+          "importance_std": 0.006738934848514447
+        },
+        {
+          "feature": "ct_indication_group",
+          "importance_mean": 0.05964547537821833,
+          "importance_std": 0.0073494790718099026
+        },
+        {
+          "feature": "ct_type",
+          "importance_mean": 0.047826086956521706,
+          "importance_std": 0.006013518605483498
+        },
+        {
+          "feature": "egfr",
+          "importance_mean": 0.04314488951565235,
+          "importance_std": 0.006028294690452482
+        },
+        {
+          "feature": "weight",
+          "importance_mean": 0.03822468088636334,
+          "importance_std": 0.004319644207895737
+        },
+        {
+          "feature": "coronary_artery_disease",
+          "importance_mean": 0.02142908989101914,
+          "importance_std": 0.004485048878051522
+        },
+        {
+          "feature": "hypertension",
+          "importance_mean": 0.0208831489335227,
+          "importance_std": 0.0034662139925271235
+        },
+        {
+          "feature": "sex",
+          "importance_mean": 0.018905214695299564,
+          "importance_std": 0.0020042569996383134
+        },
+        {
+          "feature": "diabetes",
+          "importance_mean": 0.008210889785252806,
+          "importance_std": 0.0015344019428131194
+        },
+        {
+          "feature": "cerebrovascular_disease",
+          "importance_mean": 0.004248799759433364,
+          "importance_std": 0.001011207143175428
+        },
+        {
+          "feature": "smoking_status",
+          "importance_mean": 0.0033425274007402805,
+          "importance_std": 0.0004794028563046076
+        },
+        {
+          "feature": "anemia",
+          "importance_mean": 0.0031102562241416276,
+          "importance_std": 0.0011759008345703257
+        },
+        {
+          "feature": "liver_failure",
+          "importance_mean": 0.0019670465268200156,
+          "importance_std": 0.00022269999070659394
+        },
+        {
+          "feature": "dyslipidemia",
+          "importance_mean": 0.0019400864795362405,
+          "importance_std": 0.0003940778463163373
+        },
+        {
+          "feature": "ckd",
+          "importance_mean": 0.0013640747000694176,
+          "importance_std": 0.0019745095571482734
+        },
+        {
+          "feature": "peripheral_vascular_disease",
+          "importance_mean": 0.0009347877933200688,
+          "importance_std": 0.00029515999303904853
+        },
+        {
+          "feature": "prior_kidney_transplant",
+          "importance_mean": 0.00012598637480678576,
+          "importance_std": 0.0002485274498237725
+        },
+        {
+          "feature": "heart_failure",
+          "importance_mean": -4.71800827466673e-05,
+          "importance_std": 0.00030280559470214914
+        }
+      ]
+    },
+    "logistic_regression_coefficients": {
+      "params": {
+        "alpha": 10.0,
+        "class_weight": "balanced"
+      },
+      "features": [
+        {
+          "feature": "egfr",
+          "coefficient": 0.5564783400121556,
+          "odds_ratio": 1.7445180702656298
+        },
+        {
+          "feature": "ckd",
+          "coefficient": 0.5374007372787015,
+          "odds_ratio": 1.7115523013134748
+        },
+        {
+          "feature": "age",
+          "coefficient": 0.5211704157492899,
+          "odds_ratio": 1.6839974738825916
+        },
+        {
+          "feature": "ct_indication_group_Inflammatory / Surgical Abdomen",
+          "coefficient": -0.49825054449937045,
+          "odds_ratio": 0.6075926868252857
+        },
+        {
+          "feature": "coronary_artery_disease",
+          "coefficient": 0.4548597304699787,
+          "odds_ratio": 1.575952309439628
+        },
+        {
+          "feature": "ct_type_CT Angiography",
+          "coefficient": 0.4155995848177429,
+          "odds_ratio": 1.5152790066606336
+        },
+        {
+          "feature": "ct_indication_group_Trauma",
+          "coefficient": 0.3870599003568023,
+          "odds_ratio": 1.4726447005742322
+        },
+        {
+          "feature": "baseline_scr_mg_dl",
+          "coefficient": 0.3564627641279396,
+          "odds_ratio": 1.4282683467110733
+        },
+        {
+          "feature": "ct_type_Abdominal/Pelvic CT",
+          "coefficient": -0.3337884201853984,
+          "odds_ratio": 0.7162053007822655
+        },
+        {
+          "feature": "liver_failure",
+          "coefficient": 0.3277346006208184,
+          "odds_ratio": 1.387820596683471
+        },
+        {
+          "feature": "cerebrovascular_disease",
+          "coefficient": -0.2967733392035117,
+          "odds_ratio": 0.7432124503980363
+        },
+        {
+          "feature": "anemia",
+          "coefficient": -0.29577243925350855,
+          "odds_ratio": 0.7439567041020961
+        },
+        {
+          "feature": "hypertension",
+          "coefficient": 0.26018336713195195,
+          "odds_ratio": 1.2971679228211064
+        },
+        {
+          "feature": "ct_type_Other",
+          "coefficient": 0.2007079177573218,
+          "odds_ratio": 1.2222677169852465
+        },
+        {
+          "feature": "dyslipidemia",
+          "coefficient": -0.1866237786198999,
+          "odds_ratio": 0.8297558495607655
+        },
+        {
+          "feature": "ct_indication_group_Malignancy / Mass",
+          "coefficient": -0.1687748724067575,
+          "odds_ratio": 0.8446990470454147
+        },
+        {
+          "feature": "weight",
+          "coefficient": 0.15558918287188853,
+          "odds_ratio": 1.1683461278841647
+        },
+        {
+          "feature": "ct_type_Cranial CT",
+          "coefficient": -0.15514881006986933,
+          "odds_ratio": 0.8562877437631606
+        },
+        {
+          "feature": "ct_type_Thoracic CT",
+          "coefficient": -0.14888317160509118,
+          "odds_ratio": 0.861669776515708
+        },
+        {
+          "feature": "heart_failure",
+          "coefficient": 0.1252607351044265,
+          "odds_ratio": 1.1334439431677146
+        },
+        {
+          "feature": "ct_indication_group_Infection / Sepsis",
+          "coefficient": 0.12217901180942989,
+          "odds_ratio": 1.1299563592089832
+        },
+        {
+          "feature": "prior_kidney_transplant",
+          "coefficient": -0.10590038688386275,
+          "odds_ratio": 0.899514247030391
+        },
+        {
+          "feature": "ct_indication_group_Other / Non-specific",
+          "coefficient": 0.07099786801599985,
+          "odds_ratio": 1.0735789370128008
+        },
+        {
+          "feature": "ct_indication_group_Vascular / Neurovascular",
+          "coefficient": 0.06527573743860135,
+          "odds_ratio": 1.0674533206525416
+        },
+        {
+          "feature": "peripheral_vascular_disease",
+          "coefficient": -0.046348141165298264,
+          "odds_ratio": 0.9547095306390003
+        },
+        {
+          "feature": "diabetes",
+          "coefficient": -0.04007232128879969,
+          "odds_ratio": 0.9607199561343995
+        },
+        {
+          "feature": "smoking_status",
+          "coefficient": -0.03505025368824126,
+          "odds_ratio": 0.9655568922432793
+        },
+        {
+          "feature": "sex_female",
+          "coefficient": -0.019966524974994918,
+          "odds_ratio": 0.9802314860310545
+        },
+        {
+          "feature": "sex_male",
+          "coefficient": -0.0015463743102996788,
+          "odds_ratio": 0.9984548207103916
+        }
+      ]
+    },
+    "random_forest_feature_importance": {
+      "params": {
+        "n_estimators": 300,
+        "max_depth": 10,
+        "min_samples_split": 30,
+        "class_weight": "balanced"
+      },
+      "features": [
+        {
+          "feature": "age",
+          "importance": 0.18460437712241107
+        },
+        {
+          "feature": "baseline_scr_mg_dl",
+          "importance": 0.160816395538675
+        },
+        {
+          "feature": "egfr",
+          "importance": 0.1543469108638168
+        },
+        {
+          "feature": "weight",
+          "importance": 0.07805967862357509
+        },
+        {
+          "feature": "coronary_artery_disease",
+          "importance": 0.05078919868504365
+        },
+        {
+          "feature": "ct_type_CT Angiography",
+          "importance": 0.03733521887836543
+        },
+        {
+          "feature": "ct_indication_group_Inflammatory / Surgical Abdomen",
+          "importance": 0.035933620553802656
+        },
+        {
+          "feature": "hypertension",
+          "importance": 0.035712090155838476
+        },
+        {
+          "feature": "ckd",
+          "importance": 0.029373961546915166
+        },
+        {
+          "feature": "ct_type_Abdominal/Pelvic CT",
+          "importance": 0.02608453534589327
+        },
+        {
+          "feature": "ct_indication_group_Vascular / Neurovascular",
+          "importance": 0.017129441414100773
+        },
+        {
+          "feature": "ct_type_Other",
+          "importance": 0.01580845055023067
+        },
+        {
+          "feature": "diabetes",
+          "importance": 0.01527347566828779
+        },
+        {
+          "feature": "ct_type_Thoracic CT",
+          "importance": 0.014140387723072523
+        },
+        {
+          "feature": "ct_indication_group_Infection / Sepsis",
+          "importance": 0.013858288661153384
+        },
+        {
+          "feature": "ct_indication_group_Trauma",
+          "importance": 0.013425368026423167
+        },
+        {
+          "feature": "sex_female",
+          "importance": 0.013304781785324233
+        },
+        {
+          "feature": "sex_male",
+          "importance": 0.011912908131291075
+        },
+        {
+          "feature": "ct_indication_group_Malignancy / Mass",
+          "importance": 0.011691680498041786
+        },
+        {
+          "feature": "anemia",
+          "importance": 0.011384035572625654
+        },
+        {
+          "feature": "ct_type_Cranial CT",
+          "importance": 0.01134904278781558
+        },
+        {
+          "feature": "smoking_status",
+          "importance": 0.011032797545804779
+        },
+        {
+          "feature": "cerebrovascular_disease",
+          "importance": 0.01044472264260972
+        },
+        {
+          "feature": "ct_indication_group_Other / Non-specific",
+          "importance": 0.010164137467836927
+        },
+        {
+          "feature": "liver_failure",
+          "importance": 0.009120763410255505
+        },
+        {
+          "feature": "dyslipidemia",
+          "importance": 0.008291248043117315
+        },
+        {
+          "feature": "heart_failure",
+          "importance": 0.004304807202635816
+        },
+        {
+          "feature": "peripheral_vascular_disease",
+          "importance": 0.003920429684298414
+        },
+        {
+          "feature": "prior_kidney_transplant",
+          "importance": 0.0003872458707383244
+        }
+      ]
+    }
+  },
+  "binary_models": {
+    "prevalence_baseline": {
+      "pr_auc": {
+        "mean": 0.11783713785104707,
+        "std": 0.0
+      },
+      "roc_auc": {
+        "mean": 0.49701624861311294,
+        "std": 0.0
+      },
+      "brier": {
+        "mean": 0.10443561272817249,
+        "std": 0.0
+      },
+      "ece": {
+        "mean": 8.897298089949324e-08,
+        "std": 0.0
+      },
+      "precision_at_high": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "sensitivity_at_high": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "specificity_at_high": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "precision_at_flag": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "specificity_at_flag": {
+        "mean": 1.0,
+        "std": 0.0
+      }
+    },
+    "clinical_baseline": {
+      "pr_auc": {
+        "mean": 0.15588965547543188,
+        "std": 0.001825888384234295
+      },
+      "roc_auc": {
+        "mean": 0.5198311886270077,
+        "std": 0.006325241862731812
+      },
+      "brier": {
+        "mean": 0.10337701109213579,
+        "std": 5.168750732219285e-06
+      },
+      "ece": {
+        "mean": 0.0060601780342015455,
+        "std": 0.001652616797759464
+      },
+      "precision_at_high": {
+        "mean": 0.22019927536231884,
+        "std": 0.017300724637681147
+      },
+      "sensitivity_at_high": {
+        "mean": 0.10248447204968944,
+        "std": 0.015527950310559008
+      },
+      "specificity_at_high": {
+        "mean": 0.9515859766277128,
+        "std": 0.0025041736227044975
+      },
+      "precision_at_flag": {
+        "mean": 0.22019927536231884,
+        "std": 0.017300724637681147
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.10248447204968944,
+        "std": 0.015527950310559008
+      },
+      "specificity_at_flag": {
+        "mean": 0.9515859766277128,
+        "std": 0.0025041736227044975
+      }
+    },
+    "logistic_regression": {
+      "pr_auc": {
+        "mean": 0.22970978823280824,
+        "std": 0.001887252527202718
+      },
+      "roc_auc": {
+        "mean": 0.6651691742967056,
+        "std": 0.001962380364790184
+      },
+      "brier": {
+        "mean": 0.22010978521058994,
+        "std": 0.0011409547256366753
+      },
+      "ece": {
+        "mean": 0.3347715435822436,
+        "std": 0.0010812486911197239
+      },
+      "precision_at_high": {
+        "mean": 0.11823384210942789,
+        "std": 0.000848998127258499
+      },
+      "sensitivity_at_high": {
+        "mean": 0.9906832298136645,
+        "std": 0.009316770186335421
+      },
+      "specificity_at_high": {
+        "mean": 0.007095158597662771,
+        "std": 0.0012520868113522535
+      },
+      "precision_at_flag": {
+        "mean": 0.11823384210942789,
+        "std": 0.000848998127258499
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.9906832298136645,
+        "std": 0.009316770186335421
+      },
+      "specificity_at_flag": {
+        "mean": 0.007095158597662771,
+        "std": 0.0012520868113522535
+      }
+    },
+    "decision_tree": {
+      "pr_auc": {
+        "mean": 0.1694940570674653,
+        "std": 0.021594576324335465
+      },
+      "roc_auc": {
+        "mean": 0.5817796741981978,
+        "std": 0.027216686195418838
+      },
+      "brier": {
+        "mean": 0.23619861591785518,
+        "std": 0.01070357492225181
+      },
+      "ece": {
+        "mean": 0.2821087163638737,
+        "std": 0.012595797223842159
+      },
+      "precision_at_high": {
+        "mean": 0.14582783235248048,
+        "std": 0.009396048244534452
+      },
+      "sensitivity_at_high": {
+        "mean": 0.6055900621118012,
+        "std": 0.04037267080745344
+      },
+      "specificity_at_high": {
+        "mean": 0.5233722871452421,
+        "std": 0.004173622704507496
+      },
+      "precision_at_flag": {
+        "mean": 0.14582783235248048,
+        "std": 0.009396048244534452
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.6055900621118012,
+        "std": 0.04037267080745344
+      },
+      "specificity_at_flag": {
+        "mean": 0.5233722871452421,
+        "std": 0.004173622704507496
+      }
+    },
+    "random_forest": {
+      "pr_auc": {
+        "mean": 0.22812509091666938,
+        "std": 0.004823025745533879
+      },
+      "roc_auc": {
+        "mean": 0.6689643194143449,
+        "std": 0.00900310040543767
+      },
+      "brier": {
+        "mean": 0.18525302639353558,
+        "std": 0.0018067294548070323
+      },
+      "ece": {
+        "mean": 0.281021623624388,
+        "std": 0.0015387437329000553
+      },
+      "precision_at_high": {
+        "mean": 0.12019728771977647,
+        "std": 0.0002572577347689786
+      },
+      "sensitivity_at_high": {
+        "mean": 0.9906832298136645,
+        "std": 0.003105590062111807
+      },
+      "specificity_at_high": {
+        "mean": 0.02545909849749583,
+        "std": 0.005425709515859767
+      },
+      "precision_at_flag": {
+        "mean": 0.12019728771977647,
+        "std": 0.0002572577347689786
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.9906832298136645,
+        "std": 0.003105590062111807
+      },
+      "specificity_at_flag": {
+        "mean": 0.02545909849749583,
+        "std": 0.005425709515859767
+      }
+    },
+    "random_forest_calibrated": {
+      "pr_auc": {
+        "mean": 0.2201861983716843,
+        "std": 0.005075342830613602
+      },
+      "roc_auc": {
+        "mean": 0.6633390018560956,
+        "std": 0.008790530801854046
+      },
+      "brier": {
+        "mean": 0.10086039133978575,
+        "std": 0.00023900296717268427
+      },
+      "ece": {
+        "mean": 0.01439072848798804,
+        "std": 0.0003092030735030171
+      },
+      "precision_at_high": {
+        "mean": 0.2278767123287671,
+        "std": 0.012123287671232871
+      },
+      "sensitivity_at_high": {
+        "mean": 0.4006211180124224,
+        "std": 0.009316770186335394
+      },
+      "specificity_at_high": {
+        "mean": 0.817195325542571,
+        "std": 0.008347245409015047
+      },
+      "precision_at_flag": {
+        "mean": 0.2278767123287671,
+        "std": 0.012123287671232871
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.4006211180124224,
+        "std": 0.009316770186335394
+      },
+      "specificity_at_flag": {
+        "mean": 0.817195325542571,
+        "std": 0.008347245409015047
+      }
+    },
+    "hist_gradient_boosting": {
+      "pr_auc": {
+        "mean": 0.21193650362564803,
+        "std": 0.0028006139770307414
+      },
+      "roc_auc": {
+        "mean": 0.6392343865033856,
+        "std": 0.01020982175261037
+      },
+      "brier": {
+        "mean": 0.1025558617039016,
+        "std": 0.000991412310048595
+      },
+      "ece": {
+        "mean": 0.030101356936988177,
+        "std": 0.00781131675623928
+      },
+      "precision_at_high": {
+        "mean": 0.21316913222510292,
+        "std": 0.008349855116669205
+      },
+      "sensitivity_at_high": {
+        "mean": 0.4285714285714286,
+        "std": 0.0062111801242235865
+      },
+      "specificity_at_high": {
+        "mean": 0.7871452420701168,
+        "std": 0.007512520868113548
+      },
+      "precision_at_flag": {
+        "mean": 0.21316913222510292,
+        "std": 0.008349855116669205
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.4285714285714286,
+        "std": 0.0062111801242235865
+      },
+      "specificity_at_flag": {
+        "mean": 0.7871452420701168,
+        "std": 0.007512520868113548
+      }
+    },
+    "hist_gradient_boosting_calibrated": {
+      "pr_auc": {
+        "mean": 0.2191605056187934,
+        "std": 0.003945725331384431
+      },
+      "roc_auc": {
+        "mean": 0.6445291842511847,
+        "std": 0.00023590041373305892
+      },
+      "brier": {
+        "mean": 0.1008999283760339,
+        "std": 6.021770005317645e-05
+      },
+      "ece": {
+        "mean": 0.01316791887082541,
+        "std": 0.0031935050044699497
+      },
+      "precision_at_high": {
+        "mean": 0.22497716112824026,
+        "std": 0.009149822998743867
+      },
+      "sensitivity_at_high": {
+        "mean": 0.3695652173913043,
+        "std": 0.0031055900621117793
+      },
+      "specificity_at_high": {
+        "mean": 0.8284641068447411,
+        "std": 0.010434056761268795
+      },
+      "precision_at_flag": {
+        "mean": 0.22497716112824026,
+        "std": 0.009149822998743867
+      },
+      "sensitivity_at_flag": {
+        "mean": 0.3695652173913043,
+        "std": 0.0031055900621117793
+      },
+      "specificity_at_flag": {
+        "mean": 0.8284641068447411,
+        "std": 0.010434056761268795
+      }
+    }
+  },
+  "binary_best_model": {
+    "name": "random_forest_calibrated",
+    "status": "primary",
+    "final": {
+      "columns": [
+        "age",
+        "sex",
+        "weight",
+        "egfr",
+        "baseline_scr_mg_dl",
+        "diabetes",
+        "hypertension",
+        "heart_failure",
+        "ckd",
+        "coronary_artery_disease",
+        "peripheral_vascular_disease",
+        "liver_failure",
+        "anemia",
+        "cerebrovascular_disease",
+        "dyslipidemia",
+        "smoking_status",
+        "prior_kidney_transplant",
+        "ct_type",
+        "ct_indication_group"
+      ],
+      "params": {}
+    },
+    "bootstrap_ci": {
+      "pr_auc": [
+        0.18831851424190585,
+        0.3052223657616465
+      ],
+      "roc_auc": [
+        0.6310901303088803,
+        0.7191053837445968
+      ],
+      "brier": [
+        0.08838864778939426,
+        0.11422070893040541
+      ]
+    },
+    "tier_analysis_repeat0": [
+      {
+        "tier": "low",
+        "count": 30,
+        "share": 0.02207505518763797,
+        "mean_predicted_risk": 0.04208326373209333,
+        "observed_cin_rate": 0.1,
+        "positives": 3
+      },
+      {
+        "tier": "medium",
+        "count": 1054,
+        "share": 0.775570272259014,
+        "mean_predicted_risk": 0.10332817907993522,
+        "observed_cin_rate": 0.0872865275142315,
+        "positives": 92
+      },
+      {
+        "tier": "high",
+        "count": 275,
+        "share": 0.20235467255334805,
+        "mean_predicted_risk": 0.18307222958241817,
+        "observed_cin_rate": 0.24,
+        "positives": 66
+      }
+    ],
+    "threshold_analysis_repeat0": [
+      {
+        "threshold": 0.1,
+        "flagged_count": 843,
+        "flag_rate": 0.6203090507726269,
+        "true_positives": 130,
+        "false_positives": 713,
+        "false_negatives": 31,
+        "true_negatives": 485,
+        "sensitivity": 0.8074534161490683,
+        "specificity": 0.4048414023372287,
+        "precision": 0.1542111506524318,
+        "youden_j": 0.21229481848629694
+      },
+      {
+        "threshold": 0.15,
+        "flagged_count": 275,
+        "flag_rate": 0.20235467255334805,
+        "true_positives": 66,
+        "false_positives": 209,
+        "false_negatives": 95,
+        "true_negatives": 989,
+        "sensitivity": 0.40993788819875776,
+        "specificity": 0.825542570951586,
+        "precision": 0.24,
+        "youden_j": 0.23548045915034388
+      },
+      {
+        "threshold": 0.2,
+        "flagged_count": 64,
+        "flag_rate": 0.047093451066961,
+        "true_positives": 20,
+        "false_positives": 44,
+        "false_negatives": 141,
+        "true_negatives": 1154,
+        "sensitivity": 0.12422360248447205,
+        "specificity": 0.9632721202003339,
+        "precision": 0.3125,
+        "youden_j": 0.08749572268480588
+      },
+      {
+        "threshold": 0.25,
+        "flagged_count": 5,
+        "flag_rate": 0.003679175864606328,
+        "true_positives": 3,
+        "false_positives": 2,
+        "false_negatives": 158,
+        "true_negatives": 1196,
+        "sensitivity": 0.018633540372670808,
+        "specificity": 0.998330550918197,
+        "precision": 0.6,
+        "youden_j": 0.016964091290867733
+      },
+      {
+        "threshold": 0.3,
+        "flagged_count": 0,
+        "flag_rate": 0.0,
+        "true_positives": 0,
+        "false_positives": 0,
+        "false_negatives": 161,
+        "true_negatives": 1198,
+        "sensitivity": 0.0,
+        "specificity": 1.0,
+        "precision": 0.0,
+        "youden_j": 0.0
+      },
+      {
+        "threshold": 0.35,
+        "flagged_count": 0,
+        "flag_rate": 0.0,
+        "true_positives": 0,
+        "false_positives": 0,
+        "false_negatives": 161,
+        "true_negatives": 1198,
+        "sensitivity": 0.0,
+        "specificity": 1.0,
+        "precision": 0.0,
+        "youden_j": 0.0
+      },
+      {
+        "threshold": 0.5,
+        "flagged_count": 0,
+        "flag_rate": 0.0,
+        "true_positives": 0,
+        "false_positives": 0,
+        "false_negatives": 161,
+        "true_negatives": 1198,
+        "sensitivity": 0.0,
+        "specificity": 1.0,
+        "precision": 0.0,
+        "youden_j": 0.0
+      }
+    ],
+    "temporal_validation": {
+      "params": {},
+      "metrics": {
+        "pr_auc": 0.27891789808535095,
+        "roc_auc": 0.6720015576323988,
+        "brier": 0.10424840256622164,
+        "ece": 0.01860640691071932,
+        "precision_at_high": 0.2875,
+        "sensitivity_at_high": 0.38333333333333336,
+        "specificity_at_high": 0.866822429906542,
+        "precision_at_flag": 0.2875,
+        "sensitivity_at_flag": 0.38333333333333336,
+        "specificity_at_flag": 0.866822429906542
+      },
+      "tier_analysis": [
+        {
+          "tier": "low",
+          "count": 3,
+          "share": 0.006147540983606557,
+          "mean_predicted_risk": 0.04836031964880478,
+          "observed_cin_rate": 0.0,
+          "positives": 0
+        },
+        {
+          "tier": "medium",
+          "count": 405,
+          "share": 0.8299180327868853,
+          "mean_predicted_risk": 0.10419820526104913,
+          "observed_cin_rate": 0.09135802469135802,
+          "positives": 37
+        },
+        {
+          "tier": "high",
+          "count": 80,
+          "share": 0.16393442622950818,
+          "mean_predicted_risk": 0.16785145628562043,
+          "observed_cin_rate": 0.2875,
+          "positives": 23
+        }
+      ]
+    },
+    "permutation_importance": {
+      "scope": "full_dataset_final_model",
+      "scoring": "roc_auc",
+      "n_repeats": 10,
+      "features": [
+        {
+          "feature": "age",
+          "importance_mean": 0.0901124026586754,
+          "importance_std": 0.005545375577583296
+        },
+        {
+          "feature": "baseline_scr_mg_dl",
+          "importance_mean": 0.06514376963676517,
+          "importance_std": 0.006738934848514447
+        },
+        {
+          "feature": "ct_indication_group",
+          "importance_mean": 0.05964547537821833,
+          "importance_std": 0.0073494790718099026
+        },
+        {
+          "feature": "ct_type",
+          "importance_mean": 0.047826086956521706,
+          "importance_std": 0.006013518605483498
+        },
+        {
+          "feature": "egfr",
+          "importance_mean": 0.04314488951565235,
+          "importance_std": 0.006028294690452482
+        },
+        {
+          "feature": "weight",
+          "importance_mean": 0.03822468088636334,
+          "importance_std": 0.004319644207895737
+        },
+        {
+          "feature": "coronary_artery_disease",
+          "importance_mean": 0.02142908989101914,
+          "importance_std": 0.004485048878051522
+        },
+        {
+          "feature": "hypertension",
+          "importance_mean": 0.0208831489335227,
+          "importance_std": 0.0034662139925271235
+        },
+        {
+          "feature": "sex",
+          "importance_mean": 0.018905214695299564,
+          "importance_std": 0.0020042569996383134
+        },
+        {
+          "feature": "diabetes",
+          "importance_mean": 0.008210889785252806,
+          "importance_std": 0.0015344019428131194
+        },
+        {
+          "feature": "cerebrovascular_disease",
+          "importance_mean": 0.004248799759433364,
+          "importance_std": 0.001011207143175428
+        },
+        {
+          "feature": "smoking_status",
+          "importance_mean": 0.0033425274007402805,
+          "importance_std": 0.0004794028563046076
+        },
+        {
+          "feature": "anemia",
+          "importance_mean": 0.0031102562241416276,
+          "importance_std": 0.0011759008345703257
+        },
+        {
+          "feature": "liver_failure",
+          "importance_mean": 0.0019670465268200156,
+          "importance_std": 0.00022269999070659394
+        },
+        {
+          "feature": "dyslipidemia",
+          "importance_mean": 0.0019400864795362405,
+          "importance_std": 0.0003940778463163373
+        },
+        {
+          "feature": "ckd",
+          "importance_mean": 0.0013640747000694176,
+          "importance_std": 0.0019745095571482734
+        },
+        {
+          "feature": "peripheral_vascular_disease",
+          "importance_mean": 0.0009347877933200688,
+          "importance_std": 0.00029515999303904853
+        },
+        {
+          "feature": "prior_kidney_transplant",
+          "importance_mean": 0.00012598637480678576,
+          "importance_std": 0.0002485274498237725
+        },
+        {
+          "feature": "heart_failure",
+          "importance_mean": -4.71800827466673e-05,
+          "importance_std": 0.00030280559470214914
+        }
+      ]
+    },
+    "artifact": "best_binary_model.joblib"
+  },
+  "temporal_validation": {
+    "cutoff_year": 2023,
+    "train_rows": 871,
+    "train_positives": 101,
+    "train_prevalence": 0.11595866819747416,
+    "test_rows": 488,
+    "test_positives": 60,
+    "test_prevalence": 0.12295081967213115,
+    "models": {
+      "prevalence_baseline": {
+        "params": {},
+        "metrics": {
+          "pr_auc": 0.12295081967213115,
+          "roc_auc": 0.5,
+          "brier": 0.10788280579632681,
+          "ece": 0.006992151474656955,
+          "precision_at_high": 0.0,
+          "sensitivity_at_high": 0.0,
+          "specificity_at_high": 1.0,
+          "precision_at_flag": 0.0,
+          "sensitivity_at_flag": 0.0,
+          "specificity_at_flag": 1.0
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "medium",
+            "count": 488,
+            "share": 1.0,
+            "mean_predicted_risk": 0.11595866819747419,
+            "observed_cin_rate": 0.12295081967213115,
+            "positives": 60
+          },
+          {
+            "tier": "high",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          }
+        ]
+      },
+      "clinical_baseline": {
+        "params": {},
+        "metrics": {
+          "pr_auc": 0.17801253602111838,
+          "roc_auc": 0.5115459501557633,
+          "brier": 0.10626930083286606,
+          "ece": 0.01116711584075589,
+          "precision_at_high": 0.1951219512195122,
+          "sensitivity_at_high": 0.13333333333333333,
+          "specificity_at_high": 0.9228971962616822,
+          "precision_at_flag": 0.1951219512195122,
+          "sensitivity_at_flag": 0.13333333333333333,
+          "specificity_at_flag": 0.9228971962616822
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "medium",
+            "count": 447,
+            "share": 0.9159836065573771,
+            "mean_predicted_risk": 0.1090459300770759,
+            "observed_cin_rate": 0.116331096196868,
+            "positives": 52
+          },
+          {
+            "tier": "high",
+            "count": 41,
+            "share": 0.08401639344262295,
+            "mean_predicted_risk": 0.21253303231730153,
+            "observed_cin_rate": 0.1951219512195122,
+            "positives": 8
+          }
+        ]
+      },
+      "logistic_regression": {
+        "params": {},
+        "metrics": {
+          "pr_auc": 0.2183507984730212,
+          "roc_auc": 0.672468847352025,
+          "brier": 0.21425058182099374,
+          "ece": 0.3218195092805651,
+          "precision_at_high": 0.12295081967213115,
+          "sensitivity_at_high": 1.0,
+          "specificity_at_high": 0.0,
+          "precision_at_flag": 0.12295081967213115,
+          "sensitivity_at_flag": 1.0,
+          "specificity_at_flag": 0.0
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "medium",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "high",
+            "count": 488,
+            "share": 1.0,
+            "mean_predicted_risk": 0.44477032895269614,
+            "observed_cin_rate": 0.12295081967213115,
+            "positives": 60
+          }
+        ]
+      },
+      "decision_tree": {
+        "params": {},
+        "metrics": {
+          "pr_auc": 0.18028935818121955,
+          "roc_auc": 0.5964369158878504,
+          "brier": 0.212007805982984,
+          "ece": 0.250878820736725,
+          "precision_at_high": 0.16483516483516483,
+          "sensitivity_at_high": 0.5,
+          "specificity_at_high": 0.6448598130841121,
+          "precision_at_flag": 0.16483516483516483,
+          "sensitivity_at_flag": 0.5,
+          "specificity_at_flag": 0.6448598130841121
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 306,
+            "share": 0.6270491803278688,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.09803921568627451,
+            "positives": 30
+          },
+          {
+            "tier": "medium",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "high",
+            "count": 182,
+            "share": 0.3729508196721312,
+            "mean_predicted_risk": 0.6726860687885814,
+            "observed_cin_rate": 0.16483516483516483,
+            "positives": 30
+          }
+        ]
+      },
+      "random_forest": {
+        "params": {},
+        "metrics": {
+          "pr_auc": 0.24575041416413693,
+          "roc_auc": 0.6693535825545172,
+          "brier": 0.18056731624914593,
+          "ece": 0.2631692666743834,
+          "precision_at_high": 0.12780269058295965,
+          "sensitivity_at_high": 0.95,
+          "specificity_at_high": 0.0911214953271028,
+          "precision_at_flag": 0.12780269058295965,
+          "sensitivity_at_flag": 0.95,
+          "specificity_at_flag": 0.0911214953271028
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "medium",
+            "count": 42,
+            "share": 0.0860655737704918,
+            "mean_predicted_risk": 0.10876925631836525,
+            "observed_cin_rate": 0.07142857142857142,
+            "positives": 3
+          },
+          {
+            "tier": "high",
+            "count": 446,
+            "share": 0.9139344262295082,
+            "mean_predicted_risk": 0.41190789154192936,
+            "observed_cin_rate": 0.12780269058295965,
+            "positives": 57
+          }
+        ]
+      },
+      "random_forest_calibrated": {
+        "params": {},
+        "metrics": {
+          "pr_auc": 0.27891789808535095,
+          "roc_auc": 0.6720015576323988,
+          "brier": 0.10424840256622164,
+          "ece": 0.01860640691071932,
+          "precision_at_high": 0.2875,
+          "sensitivity_at_high": 0.38333333333333336,
+          "specificity_at_high": 0.866822429906542,
+          "precision_at_flag": 0.2875,
+          "sensitivity_at_flag": 0.38333333333333336,
+          "specificity_at_flag": 0.866822429906542
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 3,
+            "share": 0.006147540983606557,
+            "mean_predicted_risk": 0.04836031964880478,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "medium",
+            "count": 405,
+            "share": 0.8299180327868853,
+            "mean_predicted_risk": 0.10419820526104913,
+            "observed_cin_rate": 0.09135802469135802,
+            "positives": 37
+          },
+          {
+            "tier": "high",
+            "count": 80,
+            "share": 0.16393442622950818,
+            "mean_predicted_risk": 0.16785145628562043,
+            "observed_cin_rate": 0.2875,
+            "positives": 23
+          }
+        ]
+      },
+      "hist_gradient_boosting": {
+        "params": {
+          "clf__max_depth": 3
+        },
+        "metrics": {
+          "pr_auc": 0.26469385445685983,
+          "roc_auc": 0.7146806853582554,
+          "brier": 0.10190613397855611,
+          "ece": 0.03794131791442685,
+          "precision_at_high": 0.25862068965517243,
+          "sensitivity_at_high": 0.5,
+          "specificity_at_high": 0.7990654205607477,
+          "precision_at_flag": 0.25862068965517243,
+          "sensitivity_at_flag": 0.5,
+          "specificity_at_flag": 0.7990654205607477
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 173,
+            "share": 0.35450819672131145,
+            "mean_predicted_risk": 0.028878283881435395,
+            "observed_cin_rate": 0.04046242774566474,
+            "positives": 7
+          },
+          {
+            "tier": "medium",
+            "count": 199,
+            "share": 0.4077868852459016,
+            "mean_predicted_risk": 0.08240271142720797,
+            "observed_cin_rate": 0.11557788944723618,
+            "positives": 23
+          },
+          {
+            "tier": "high",
+            "count": 116,
+            "share": 0.23770491803278687,
+            "mean_predicted_risk": 0.28043354901370743,
+            "observed_cin_rate": 0.25862068965517243,
+            "positives": 30
+          }
+        ]
+      },
+      "hist_gradient_boosting_calibrated": {
+        "params": {},
+        "metrics": {
+          "pr_auc": 0.26816703427110444,
+          "roc_auc": 0.6567367601246107,
+          "brier": 0.10632592571661371,
+          "ece": 0.008021009417021366,
+          "precision_at_high": 0.5,
+          "sensitivity_at_high": 0.05,
+          "specificity_at_high": 0.9929906542056075,
+          "precision_at_flag": 0.5,
+          "sensitivity_at_flag": 0.05,
+          "specificity_at_flag": 0.9929906542056075
+        },
+        "tier_analysis": [
+          {
+            "tier": "low",
+            "count": 0,
+            "share": 0.0,
+            "mean_predicted_risk": 0.0,
+            "observed_cin_rate": 0.0,
+            "positives": 0
+          },
+          {
+            "tier": "medium",
+            "count": 482,
+            "share": 0.9877049180327869,
+            "mean_predicted_risk": 0.11479792394266126,
+            "observed_cin_rate": 0.11825726141078838,
+            "positives": 57
+          },
+          {
+            "tier": "high",
+            "count": 6,
+            "share": 0.012295081967213115,
+            "mean_predicted_risk": 0.15538634945703306,
+            "observed_cin_rate": 0.5,
+            "positives": 3
+          }
+        ]
+      }
+    },
+    "selected_model_name": "random_forest_calibrated",
+    "selected_model": {
+      "params": {},
+      "metrics": {
+        "pr_auc": 0.27891789808535095,
+        "roc_auc": 0.6720015576323988,
+        "brier": 0.10424840256622164,
+        "ece": 0.01860640691071932,
+        "precision_at_high": 0.2875,
+        "sensitivity_at_high": 0.38333333333333336,
+        "specificity_at_high": 0.866822429906542,
+        "precision_at_flag": 0.2875,
+        "sensitivity_at_flag": 0.38333333333333336,
+        "specificity_at_flag": 0.866822429906542
+      },
+      "tier_analysis": [
+        {
+          "tier": "low",
+          "count": 3,
+          "share": 0.006147540983606557,
+          "mean_predicted_risk": 0.04836031964880478,
+          "observed_cin_rate": 0.0,
+          "positives": 0
+        },
+        {
+          "tier": "medium",
+          "count": 405,
+          "share": 0.8299180327868853,
+          "mean_predicted_risk": 0.10419820526104913,
+          "observed_cin_rate": 0.09135802469135802,
+          "positives": 37
+        },
+        {
+          "tier": "high",
+          "count": 80,
+          "share": 0.16393442622950818,
+          "mean_predicted_risk": 0.16785145628562043,
+          "observed_cin_rate": 0.2875,
+          "positives": 23
+        }
+      ]
+    }
+  },
+  "feature_ablation": {
+    "status": "completed",
+    "n_repeats": 2,
+    "baseline": {
+      "name": "random_forest_calibrated",
+      "feature_count": 19,
+      "summary": {
+        "pr_auc": {
+          "mean": 0.2201861983716843,
+          "std": 0.005075342830613602
+        },
+        "roc_auc": {
+          "mean": 0.6633390018560956,
+          "std": 0.008790530801854046
+        },
+        "brier": {
+          "mean": 0.10086039133781975,
+          "std": 0.00023900296913867414
+        },
+        "ece": {
+          "mean": 0.014390728470524488,
+          "std": 0.00030920305603946395
+        },
+        "precision_at_high": {
+          "mean": 0.2278767123287671,
+          "std": 0.012123287671232871
+        },
+        "sensitivity_at_high": {
+          "mean": 0.4006211180124224,
+          "std": 0.009316770186335394
+        },
+        "specificity_at_high": {
+          "mean": 0.817195325542571,
+          "std": 0.008347245409015047
+        },
+        "precision_at_flag": {
+          "mean": 0.2278767123287671,
+          "std": 0.012123287671232871
+        },
+        "sensitivity_at_flag": {
+          "mean": 0.4006211180124224,
+          "std": 0.009316770186335394
+        },
+        "specificity_at_flag": {
+          "mean": 0.817195325542571,
+          "std": 0.008347245409015047
+        }
+      }
+    },
+    "variants": {
+      "without_ct_indication_onehot": {
+        "feature_count": 18,
+        "dropped_columns": [
+          "ct_indication_group"
+        ],
+        "summary": {
+          "pr_auc": {
+            "mean": 0.22633862381533143,
+            "std": 0.010037000795603407
+          },
+          "roc_auc": {
+            "mean": 0.6632327170543038,
+            "std": 0.007994690944534866
+          },
+          "brier": {
+            "mean": 0.10063401050993803,
+            "std": 0.0002499573524849183
+          },
+          "ece": {
+            "mean": 0.014132574973604092,
+            "std": 0.002806916812308928
+          },
+          "precision_at_high": {
+            "mean": 0.23146691192766278,
+            "std": 0.00744093790168876
+          },
+          "sensitivity_at_high": {
+            "mean": 0.43167701863354035,
+            "std": 0.003105590062111807
+          },
+          "specificity_at_high": {
+            "mean": 0.8071786310517529,
+            "std": 0.006677796327211993
+          },
+          "precision_at_flag": {
+            "mean": 0.23146691192766278,
+            "std": 0.00744093790168876
+          },
+          "sensitivity_at_flag": {
+            "mean": 0.43167701863354035,
+            "std": 0.003105590062111807
+          },
+          "specificity_at_flag": {
+            "mean": 0.8071786310517529,
+            "std": 0.006677796327211993
+          }
+        },
+        "delta_pr_auc": 0.006152425443647136,
+        "delta_ece": -0.000258153496920396,
+        "cv_favorable": true
+      }
+    }
+  },
+  "multiclass_models": {
+    "majority_baseline": {
+      "no_cin_recall": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "no_cin_precision": {
+        "mean": 0.8815305371596762,
+        "std": 0.0
+      },
+      "no_cin_f1": {
+        "mean": 0.9370355885803676,
+        "std": 0.0
+      },
+      "cin_non_severe_recall": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "cin_non_severe_precision": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "cin_non_severe_f1": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "cin_severe_recall": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "cin_severe_precision": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "cin_severe_f1": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "macro_f1": {
+        "mean": 0.31234519619345585,
+        "std": 0.0
+      },
+      "weighted_f1": {
+        "mean": 0.8260254857389848,
+        "std": 0.0
+      },
+      "balanced_accuracy": {
+        "mean": 0.3333333333333333,
+        "std": 0.0
+      },
+      "accuracy": {
+        "mean": 0.8815305371596762,
+        "std": 0.0
+      }
+    },
+    "logistic_regression": {
+      "no_cin_recall": {
+        "mean": 0.515025041736227,
+        "std": 0.008347245409015047
+      },
+      "no_cin_precision": {
+        "mean": 0.932056608080347,
+        "std": 0.0017895457658069214
+      },
+      "no_cin_f1": {
+        "mean": 0.6633991008991009,
+        "std": 0.006472693972693955
+      },
+      "cin_non_severe_recall": {
+        "mean": 0.4962962962962963,
+        "std": 0.037037037037037035
+      },
+      "cin_non_severe_precision": {
+        "mean": 0.19426287208366855,
+        "std": 0.0181265084473049
+      },
+      "cin_non_severe_f1": {
+        "mean": 0.27920879577885793,
+        "std": 0.024588672575572484
+      },
+      "cin_severe_recall": {
+        "mean": 0.25,
+        "std": 0.019230769230769218
+      },
+      "cin_severe_precision": {
+        "mean": 0.018618618618618618,
+        "std": 0.0024024024024024027
+      },
+      "cin_severe_f1": {
+        "mean": 0.03465012239385498,
+        "std": 0.004347092090824681
+      },
+      "macro_f1": {
+        "mean": 0.32575267302393796,
+        "std": 0.004589628837351284
+      },
+      "weighted_f1": {
+        "mean": 0.6132054551063346,
+        "std": 0.003346461350954011
+      },
+      "balanced_accuracy": {
+        "mean": 0.4204404460108411,
+        "std": 0.0031530074657508955
+      },
+      "accuracy": {
+        "mean": 0.5080941869021338,
+        "std": 0.004047093451066963
+      }
+    },
+    "random_forest": {
+      "no_cin_recall": {
+        "mean": 0.7090984974958264,
+        "std": 0.0004173622704507496
+      },
+      "no_cin_precision": {
+        "mean": 0.9114837328175727,
+        "std": 0.0014194929888789454
+      },
+      "no_cin_f1": {
+        "mean": 0.7976528445880179,
+        "std": 0.0002794862390497199
+      },
+      "cin_non_severe_recall": {
+        "mean": 0.3888888888888889,
+        "std": 0.003703703703703709
+      },
+      "cin_non_severe_precision": {
+        "mean": 0.16803899881201095,
+        "std": 0.003482036786694523
+      },
+      "cin_non_severe_f1": {
+        "mean": 0.2346687041808993,
+        "std": 0.004070034557839455
+      },
+      "cin_severe_recall": {
+        "mean": 0.17307692307692307,
+        "std": 0.019230769230769232
+      },
+      "cin_severe_precision": {
+        "mean": 0.03918195718654434,
+        "std": 0.002484709480122322
+      },
+      "cin_severe_f1": {
+        "mean": 0.06387620497209538,
+        "std": 0.004616945712836121
+      },
+      "macro_f1": {
+        "mean": 0.36539925124700423,
+        "std": 0.0029888221699084505
+      },
+      "weighted_f1": {
+        "mean": 0.727688862553452,
+        "std": 0.0007390138103190447
+      },
+      "balanced_accuracy": {
+        "mean": 0.4236881031538794,
+        "std": 0.007505703554674087
+      },
+      "accuracy": {
+        "mean": 0.6670345842531273,
+        "std": 0.0003679175864606532
+      }
+    },
+    "hist_gradient_boosting": {
+      "no_cin_recall": {
+        "mean": 0.7871452420701168,
+        "std": 0.0050083472454090505
+      },
+      "no_cin_precision": {
+        "mean": 0.9084710776401752,
+        "std": 0.0014042818996137796
+      },
+      "no_cin_f1": {
+        "mean": 0.8434626998456498,
+        "std": 0.0034806290253898697
+      },
+      "cin_non_severe_recall": {
+        "mean": 0.3666666666666667,
+        "std": 0.011111111111111101
+      },
+      "cin_non_severe_precision": {
+        "mean": 0.191088075173391,
+        "std": 0.001364755015288252
+      },
+      "cin_non_severe_f1": {
+        "mean": 0.2512113402061856,
+        "std": 0.0037886597938144445
+      },
+      "cin_severe_recall": {
+        "mean": 0.07692307692307693,
+        "std": 0.038461538461538464
+      },
+      "cin_severe_precision": {
+        "mean": 0.03200624512099922,
+        "std": 0.015612802498048398
+      },
+      "cin_severe_f1": {
+        "mean": 0.04520211804210254,
+        "std": 0.022213612294976107
+      },
+      "macro_f1": {
+        "mean": 0.379958719364646,
+        "std": 0.007301860508850511
+      },
+      "weighted_f1": {
+        "mean": 0.7693576897807345,
+        "std": 0.003116908329596324
+      },
+      "balanced_accuracy": {
+        "mean": 0.4102449952199535,
+        "std": 0.01078625819861212
+      },
+      "accuracy": {
+        "mean": 0.7317880794701987,
+        "std": 0.004047093451066963
+      }
+    }
+  },
+  "multiclass_best_model": {
+    "name": "hist_gradient_boosting",
+    "status": "experimental_secondary",
+    "note": "Severe CIN class is sparse; treat severity output as experimental and not as the primary screening decision",
+    "final": {
+      "columns": [
+        "age",
+        "sex",
+        "weight",
+        "egfr",
+        "baseline_scr_mg_dl",
+        "diabetes",
+        "hypertension",
+        "heart_failure",
+        "ckd",
+        "coronary_artery_disease",
+        "peripheral_vascular_disease",
+        "liver_failure",
+        "anemia",
+        "cerebrovascular_disease",
+        "dyslipidemia",
+        "smoking_status",
+        "prior_kidney_transplant",
+        "ct_type",
+        "ct_indication_group"
+      ],
+      "params": {
+        "clf__max_depth": 2
+      }
+    },
+    "classes": [
+      "no_cin",
+      "cin_non_severe",
+      "cin_severe"
+    ],
+    "confusion_matrix_repeat0": [
+      [
+        949,
+        198,
+        51
+      ],
+      [
+        78,
+        48,
+        9
+      ],
+      [
+        16,
+        7,
+        3
+      ]
+    ],
+    "artifact": "best_3class_model.joblib"
+  }
+}

@@ -257,7 +257,7 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(issues.loc[0, "severity"], "warning")
         self.assertEqual(issues.loc[0, "source_id"], "40")
         self.assertEqual(issues.loc[0, "raw_value"], 20.0)
-        self.assertEqual(count_rejected_rows(issues), 0)    
+        self.assertEqual(count_rejected_rows(issues), 0)
 
     @unittest.skipUnless(
         INPUT_FILE.exists(),
@@ -400,7 +400,26 @@ class LoadHelperTests(unittest.TestCase):
 
 class PipelineTests(unittest.TestCase):
 
+    def _ml_patches(self):
+        return {
+            "ml_dataset": {
+                "metadata": {
+                    "feature_set_version": "2.0.0",
+                    "rows": 1,
+                    "feature_count": 19,
+                    "target": {"positives": 0},
+                }
+            },
+            "ml_files": {
+                "features_file": "features.csv",
+                "targets_file": "targets.csv",
+                "manifest_file": "manifest.json",
+                "dataset_sha256": "hash",
+            },
+        }
+
     def test_run_pipeline_registers_uploads_and_loads(self):
+        data = self._ml_patches()
         with patch("src.pipeline.register_batch", return_value="new-bid") as mock_reg, \
                 patch("src.pipeline.upload_source_file") as mock_upload, \
                 patch("src.pipeline.extract_data", return_value="raw") as mock_extract, \
@@ -413,7 +432,15 @@ class PipelineTests(unittest.TestCase):
                 patch(
                     "src.pipeline.load_batch",
                     return_value={"batch_id": "new-bid"},
-                ) as mock_load:
+                ) as mock_load, \
+                patch(
+                    "src.pipeline.build_ml_dataset",
+                    return_value=data["ml_dataset"],
+                ) as mock_build_ml, \
+                patch(
+                    "src.pipeline.save_ml_dataset",
+                    return_value=data["ml_files"],
+                ) as mock_save_ml:
             summary = run_pipeline()
 
         mock_reg.assert_called_once()
@@ -423,9 +450,25 @@ class PipelineTests(unittest.TestCase):
         mock_transform.assert_called_once()
         mock_save_tr.assert_called_once_with("clean")
         mock_load.assert_called_once_with("new-bid", "clean", "issues")
-        self.assertEqual(summary, {"batch_id": "new-bid"})
+        mock_build_ml.assert_called_once_with("clean")
+        mock_save_ml.assert_called_once_with(data["ml_dataset"])
+        self.assertEqual(summary["batch_id"], "new-bid")
+        self.assertEqual(
+            summary["ml_dataset"],
+            {
+                "feature_set_version": "2.0.0",
+                "rows": 1,
+                "features": 19,
+                "target_positives": 0,
+                "features_file": "features.csv",
+                "targets_file": "targets.csv",
+                "manifest_file": "manifest.json",
+                "dataset_sha256": "hash",
+            },
+        )
 
     def test_run_pipeline_existing_batch_skips_register_and_upload(self):
+        data = self._ml_patches()
         with patch("src.pipeline.register_batch") as mock_reg, \
                 patch("src.pipeline.upload_source_file") as mock_upload, \
                 patch("src.pipeline.extract_data", return_value="raw"), \
@@ -438,12 +481,48 @@ class PipelineTests(unittest.TestCase):
                 patch(
                     "src.pipeline.load_batch",
                     return_value={"batch_id": "existing"},
-                ) as mock_load:
+                ) as mock_load, \
+                patch(
+                    "src.pipeline.build_ml_dataset",
+                    return_value=data["ml_dataset"],
+                ), \
+                patch(
+                    "src.pipeline.save_ml_dataset",
+                    return_value=data["ml_files"],
+                ):
             run_pipeline(batch_id="existing", upload=False)
 
         mock_reg.assert_not_called()
         mock_upload.assert_not_called()
         mock_load.assert_called_once_with("existing", "clean", "issues")
+
+    def test_run_pipeline_can_skip_ml_export(self):
+        with patch("src.pipeline.register_batch") as mock_reg, \
+                patch("src.pipeline.upload_source_file") as mock_upload, \
+                patch("src.pipeline.extract_data", return_value="raw"), \
+                patch("src.pipeline.save_extracted"), \
+                patch(
+                    "src.pipeline.transform_with_issues",
+                    return_value=("clean", "issues"),
+                ), \
+                patch("src.pipeline.save_transformed"), \
+                patch(
+                    "src.pipeline.load_batch",
+                    return_value={"batch_id": "existing"},
+                ), \
+                patch("src.pipeline.build_ml_dataset") as mock_build_ml, \
+                patch("src.pipeline.save_ml_dataset") as mock_save_ml:
+            summary = run_pipeline(
+                batch_id="existing",
+                upload=False,
+                export_ml=False,
+            )
+
+        mock_reg.assert_not_called()
+        mock_upload.assert_not_called()
+        mock_build_ml.assert_not_called()
+        mock_save_ml.assert_not_called()
+        self.assertNotIn("ml_dataset", summary)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,4 @@
+patient_id,age,sex,weight,egfr,baseline_scr_mg_dl,diabetes,hypertension,heart_failure,ckd,coronary_artery_disease,peripheral_vascular_disease,liver_failure,anemia,cerebrovascular_disease,dyslipidemia,smoking_status,ct_type,ct_indication_group,prior_kidney_transplant
+SAMPLE-001,68,male,82.0,54.0,1.25,Yes,Yes,No,Yes,No,No,No,No,No,Yes,No,CT Angiography,Vascular / Neurovascular,No
+SAMPLE-002,45,2,65.0,95.0,0.8,No,No,No,No,No,No,No,No,No,No,No,Abdominal/Pelvic CT,Inflammatory / Surgical Abdomen,No
+SAMPLE-003,77,female,58.5,32.0,1.9,Yes,Yes,Yes,Yes,Yes,No,No,Yes,Yes,Yes,Yes,Thoracic CT,Infection / Sepsis,No

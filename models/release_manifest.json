@@ -1,0 +1,173 @@
+{
+  "release_version": "v1.1.0-candidate",
+  "release_tag": null,
+  "status": "pending_approval",
+  "frozen_date": null,
+  "base_model_commit": "5bec288 with origin/main d81f279 merged in working tree (merge commit pending)",
+  "feature_set_version": "2.0.0",
+  "modeling_reference": "CA_AKI_Analysis.ipynb",
+  "dataset": {
+    "rows": 1359,
+    "feature_count": 19,
+    "target": "cin_general",
+    "positives": 161,
+    "prevalence": 0.118469,
+    "date_range": {
+      "min": "2020-01-07",
+      "max": "2026-01-11"
+    },
+    "dataset_sha256": "8fa3c68158df95beb2b73d5ed07d1c89174817bcc93b6ce4d79d5b9a54de5031",
+    "clean_source_file": "data/transformed/cin_data_clean.csv",
+    "clean_source_sha256": "8f1a2ec277ed1fe9875321380d9765b059380eb17b53135abfdb7eac1f95d4d7",
+    "manifest_file": "data/ml/dataset_manifest.json",
+    "warnings": {
+      "implausible_weight": 12,
+      "kdigo_label_mismatch": 6
+    }
+  },
+  "models": {
+    "primary_binary": {
+      "model_name": "random_forest_calibrated",
+      "status": "primary",
+      "task": "binary",
+      "positive_class": "cin_general",
+      "artifact": "models/best_binary_model.joblib",
+      "artifact_sha256": "4ba9840978da14d61338736e6c035d480fadb509d93193d90bbaf135759cac42",
+      "artifact_bytes": 2152385,
+      "feature_count": 19,
+      "params": {
+        "base_estimator": "RandomForestClassifier",
+        "n_estimators": 100,
+        "max_depth": 10,
+        "min_samples_leaf": 1,
+        "min_samples_split": 30,
+        "class_weight": "balanced",
+        "random_state": 42,
+        "calibration": "sigmoid",
+        "calibration_cv": 3
+      },
+      "preprocessing": {
+        "numeric_imputer": "SimpleImputer(strategy='median')",
+        "categorical_encoder": "OneHotEncoder(handle_unknown='ignore', sparse_output=False)",
+        "scaling": "StandardScaler for logistic_regression only",
+        "min_plausible_weight_kg": 30,
+        "implausible_weight_rule": "weights below 30 kg are set to missing and median-imputed inside the model pipeline"
+      },
+      "risk_tier_thresholds": {
+        "low_upper": 0.05,
+        "medium_upper": 0.15
+      },
+      "flag_threshold": 0.15
+    },
+    "experimental_severity": {
+      "model_name": "hist_gradient_boosting",
+      "status": "experimental_secondary",
+      "task": "multiclass",
+      "artifact": "models/best_3class_model.joblib",
+      "artifact_sha256": "63c1aab152fb76b18181a53b273f062d5b324ac0222b67c42eb2d8610c5885a5",
+      "artifact_bytes": 187226,
+      "feature_count": 19,
+      "params": {
+        "max_iter": 100,
+        "max_depth": 2,
+        "class_weight": "balanced",
+        "random_state": 42
+      },
+      "classes": [
+        "no_cin",
+        "cin_non_severe",
+        "cin_severe"
+      ],
+      "note": "Severe CIN class is sparse (26 cases; mean recall 0.0769); opt-in via --include-severity only."
+    },
+    "metrics": {
+      "artifact": "models/metrics.json",
+      "sha256": "13f67f6bde70f0ed5b80c3ff149e7b4e558a009bcba963869150cb7495fe671e",
+      "bytes": 54152
+    }
+  },
+  "decisions": {
+    "feature_set": "Explicit 19-feature pre-CT whitelist from CA_AKI_Analysis.ipynb (2.0.0); raw numeric/binary/categorical values exported without one-hot encoding.",
+    "preprocessing": "Median imputation, one-hot encoding, and optional scaling are fitted inside each model pipeline per fold.",
+    "model_selection": "Maximum mean PR-AUC among candidates with mean ECE <= 0.10; selected random_forest_calibrated (CV PR-AUC 0.2202, ECE 0.0144).",
+    "ablation_not_adopted": {
+      "name": "without_ct_indication_onehot",
+      "feature_count": 18,
+      "dropped_columns": [
+        "ct_indication_group"
+      ],
+      "delta_pr_auc": 0.006152425443647136,
+      "delta_ece": -0.000258153496920396,
+      "cv_favorable": true,
+      "status": "archived_not_adopted",
+      "reason": "CV-favorable only in the ablation experiment; the 19-feature notebook whitelist is retained to avoid iterative CV-based feature selection."
+    },
+    "flag_threshold": "0.15 retained; aligns with the high-risk tier and maximizes Youden J (0.235) on the evaluated grid, flagging 20.2% of patients."
+  },
+  "evaluation": {
+    "cv": "5-fold repeated stratified nested CV x 2 repeats, 3 inner folds, seed 42, bootstrap 200, importance repeats 10",
+    "temporal_cutoff_year": 2023,
+    "primary_cv": {
+      "pr_auc": {
+        "mean": 0.2201861983716843,
+        "std": 0.005075342830613602
+      },
+      "roc_auc": {
+        "mean": 0.6633390018560956,
+        "std": 0.008790530801854046
+      },
+      "brier": {
+        "mean": 0.10086039133781975,
+        "std": 0.00023900296913867414
+      },
+      "ece": {
+        "mean": 0.014390728470524488,
+        "std": 0.00030920305603946395
+      }
+    },
+    "temporal_holdout": {
+      "train_rows": 871,
+      "train_positives": 101,
+      "test_rows": 488,
+      "test_positives": 60,
+      "pr_auc": 0.27891789808535095,
+      "roc_auc": 0.6720015576323988,
+      "brier": 0.10424840256622164,
+      "ece": 0.01860640691071932
+    },
+    "explainability": {
+      "permutation_importance_scoring": "roc_auc",
+      "reference_notebook": "CA_AKI_Analysis.ipynb",
+      "notebook_logistic_params": {
+        "alpha": 10.0,
+        "class_weight": "balanced"
+      },
+      "notebook_random_forest_params": {
+        "n_estimators": 300,
+        "max_depth": 10,
+        "min_samples_split": 30,
+        "class_weight": "balanced"
+      }
+    }
+  },
+  "environment": {
+    "python": "3.13.14",
+    "pandas": "3.1.1",
+    "scikit-learn": "1.10.0",
+    "joblib": "1.6.0",
+    "requirements_file": "requirements.txt"
+  },
+  "documentation": {
+    "readme": "README.md",
+    "model_card": "docs/MODEL_CARD.md",
+    "release_notes": "RELEASE_NOTES.md",
+    "example_input": "examples/pre_ct_input.csv",
+    "example_predictions": "examples/pre_ct_predictions.csv"
+  },
+  "verification": [
+    "python -m src.build_dataset",
+    "python -m src.model",
+    "python -m src.predict --input examples/pre_ct_input.csv --output examples/pre_ct_predictions.csv --include-severity",
+    "python -m unittest discover -s tests -p \"test_*.py\" -v"
+  ]
+}

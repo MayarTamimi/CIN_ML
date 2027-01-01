@@ -1,0 +1,5 @@
+patient_id,age,sex,weight,egfr,baseline_scr_mg_dl,diabetes,hypertension,heart_failure,ckd,coronary_artery_disease,peripheral_vascular_disease,liver_failure,anemia,cerebrovascular_disease,dyslipidemia,smoking_status,ct_type,ct_indication_group,prior_kidney_transplant
+TEST-001,72,male,85.0,38.0,1.55,Yes,Yes,Yes,Yes,Yes,No,No,Yes,Yes,Yes,Yes,CT Angiography,Vascular / Neurovascular,No
+TEST-002,41,female,62.0,96.0,0.75,No,No,No,No,No,No,No,No,No,No,No,Abdominal/Pelvic CT,Inflammatory / Surgical Abdomen,No
+TEST-003,59,1,74.0,68.0,1.05,Yes,No,No,No,No,No,No,No,No,Yes,No,Thoracic CT,Malignancy / Mass,No
+TEST-004,66,2,70.0,52.0,1.30,false,true,false,true,false,false,false,false,false,true,true,Abdominal/Pelvic CT,Infection / Sepsis,false

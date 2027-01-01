@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.validate import invalid_row_numbers, validate_data
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INPUT_FILE = PROJECT_ROOT / "data" / "extracted" / "cin_data.csv"
 OUTPUT_FILE = PROJECT_ROOT / "data" / "transformed" / "cin_data_clean.csv"
@@ -58,8 +60,8 @@ KDIGO_MAP = {
 }
 
 KEY_COLUMNS = [
-    "age", "sex", "weight", "egfr", "baseline_scr_mg_dl"
-    ]
+    "age", "sex", "weight", "egfr", "baseline_scr_mg_dl",
+]
 
 ISSUE_COLUMNS = [
     "source_sheet",
@@ -160,24 +162,6 @@ def derive_features(data):
     return data
 
 
-def build_missing_issues(rejected):
-    issues = []
-    for _, row in rejected.iterrows():
-        for column in KEY_COLUMNS:
-            if pd.isna(row[column]):
-                issues.append({
-                    "source_sheet": SOURCE_SHEET,
-                    "source_row_number": int(row["source_row_number"]),
-                    "source_id": str(row["patient_id"]),
-                    "column_name": column,
-                    "issue_code": "missing_value",
-                    "issue_message": f"Missing required value in {column}",
-                    "severity": "error",
-                    "raw_value": None,
-                })
-    return issues
-
-
 def build_label_mismatch_issues(data):
     issues = []
     for _, row in data.iterrows():
@@ -238,21 +222,21 @@ def transform_with_issues(input_file=INPUT_FILE):
     raw = load_extracted(input_file)
     raw = add_source_metadata(raw)
 
-    incomplete_mask = raw[KEY_COLUMNS].isna().any(axis=1)
-    rejected = raw[incomplete_mask]
-    issues = build_missing_issues(rejected)
+    issues = validate_data(raw)
+    invalid_rows = invalid_row_numbers(issues)
 
-    data = raw[~incomplete_mask].reset_index(drop=True)
+    data = raw[~raw["source_row_number"].isin(invalid_rows)].reset_index(drop=True)
     data = normalize_binary_columns(data)
     data = normalize_clinical_labels(data)
     data = map_sex(data)
     data = cast_types(data)
     data = derive_features(data)
 
-    issues.extend(build_label_mismatch_issues(data))
-    issues.extend(build_weight_issues(data))
-    issues_df = pd.DataFrame(issues, columns=ISSUE_COLUMNS)
-    return data, issues_df
+    mismatch_issues = pd.DataFrame(
+        build_label_mismatch_issues(data), columns=ISSUE_COLUMNS
+    )
+    issues = pd.concat([issues, mismatch_issues], ignore_index=True)
+    return data, issues
 
 
 def transform_data(input_file=INPUT_FILE):
