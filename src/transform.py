@@ -59,6 +59,10 @@ KDIGO_MAP = {
     "no aki": False,
 }
 
+KEY_COLUMNS = [
+    "age", "sex", "weight", "egfr", "baseline_scr_mg_dl",
+]
+
 ISSUE_COLUMNS = [
     "source_sheet",
     "source_row_number",
@@ -70,8 +74,12 @@ ISSUE_COLUMNS = [
     "raw_value",
 ]
 
+CIN_DELTA_THRESHOLD = 0.5
+CIN_RATIO_THRESHOLD = 1.25
 KDIGO_DELTA_THRESHOLD = 0.3
 KDIGO_RATIO_THRESHOLD = 1.5
+
+MIN_PLAUSIBLE_WEIGHT_KG = 30
 
 
 def load_extracted(input_file=INPUT_FILE):
@@ -141,11 +149,16 @@ def derive_features(data):
         data["peak_creatinine_24_96h"] / data["baseline_scr_mg_dl"]
     )
     data["derived_cin"] = (
+        (data["creatinine_delta"] >= CIN_DELTA_THRESHOLD)
+        | (data["creatinine_ratio"] >= CIN_RATIO_THRESHOLD)
+    )
+    derived_kdigo = (
         (data["creatinine_delta"] >= KDIGO_DELTA_THRESHOLD)
         | (data["creatinine_ratio"] >= KDIGO_RATIO_THRESHOLD)
     )
+
     data["cin_label_agreement"] = data["derived_cin"] == data["cin_general"]
-    data["kdigo_label_agreement"] = data["derived_cin"] == data["kdigo_aki"]
+    data["kdigo_label_agreement"] = derived_kdigo == data["kdigo_aki"]
     return data
 
 
@@ -167,6 +180,10 @@ def build_label_mismatch_issues(data):
                 },
             })
         if not bool(row["kdigo_label_agreement"]):
+            derived_kdigo = bool(
+                (row["creatinine_delta"] >= KDIGO_DELTA_THRESHOLD)
+                or (row["creatinine_ratio"] >= KDIGO_RATIO_THRESHOLD)
+            )
             issues.append({
                 "source_sheet": SOURCE_SHEET,
                 "source_row_number": int(row["source_row_number"]),
@@ -177,11 +194,29 @@ def build_label_mismatch_issues(data):
                 "severity": "warning",
                 "raw_value": {
                     "provided": bool(row["kdigo_aki"]),
-                    "derived": bool(row["derived_cin"]),
+                    "derived": derived_kdigo,
                 },
             })
     return issues
 
+def build_weight_issues(data):
+    issues = []
+    suspicious = data[data["weight"] < MIN_PLAUSIBLE_WEIGHT_KG]
+    for _, row in suspicious.iterrows():
+        issues.append({
+            "source_sheet": SOURCE_SHEET,
+            "source_row_number": int(row["source_row_number"]),
+            "source_id": str(row["patient_id"]),
+            "column_name": "weight",
+            "issue_code": "implausible_weight",
+            "issue_message": (
+                f"Adult weight below {MIN_PLAUSIBLE_WEIGHT_KG} kg "
+                "is physically implausible"
+            ),
+            "severity": "warning",
+            "raw_value": float(row["weight"]),
+        })
+    return issues
 
 def transform_with_issues(input_file=INPUT_FILE):
     raw = load_extracted(input_file)

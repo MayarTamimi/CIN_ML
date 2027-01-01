@@ -4,4 +4,6 @@ venv/
 __pycache__/
 data/raw/
 data/extracted/
+data/transformed/
 data/ml/
+scripts/storage_test.txt
