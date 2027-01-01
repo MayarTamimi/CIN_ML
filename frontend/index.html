@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CIN Risk Prediction</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --ink: #172033;
+      --muted: #5f6b7a;
+      --line: #dce4ee;
+      --accent: #1f6feb;
+      --accent-dark: #1558c0;
+      --danger: #b42318;
+      --danger-bg: #fef3f2;
+      --warn: #9a6700;
+      --warn-bg: #fff8e5;
+      --ok: #067647;
+      --ok-bg: #ecfdf3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    header {
+      background: #102a43;
+      color: #fff;
+      padding: 28px 20px;
+    }
+    header .inner, main { max-width: 1120px; margin: 0 auto; }
+    header h1 { margin: 0 0 6px; font-size: 1.65rem; }
+    header p { margin: 0; color: #d9e6f2; }
+    main { padding: 24px 20px 48px; }
+    .notice {
+      background: #fff8e5;
+      border: 1px solid #f0d58c;
+      color: #664d03;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 0.92rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 14px rgba(16, 42, 67, 0.06);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -1px;
+    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 0.88rem; font-weight: 600; color: #334155; }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font: inherit;
+      color: var(--ink);
+      background: #fff;
+    }
+    input:focus, select:focus {
+      outline: 2px solid rgba(31, 111, 235, 0.25);
+      border-color: var(--accent);
+    }
+    fieldset {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 14px;
+      margin: 18px 0 0;
+    }
+    legend { padding: 0 6px; font-size: 0.9rem; font-weight: 700; color: #334155; }
+    .checks {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px 14px;
+    }
+    .check-row { display: flex; align-items: center; gap: 7px; font-size: 0.9rem; }
+    .check-row input { width: 16px; height: 16px; }
+    .inline-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 0.9rem; color: #334155; }
+    .actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.primary:hover { background: var(--accent-dark); }
+    button.primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.secondary {
+      background: #fff;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 9px 14px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .hint { color: var(--muted); font-size: 0.86rem; margin: 8px 0 0; }
+    .error {
+      background: var(--danger-bg);
+      border: 1px solid #f4c7c3;
+      color: var(--danger);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-top: 14px;
+      white-space: pre-wrap;
+    }
+    .hidden { display: none !important; }
+    #results-section { margin-top: 22px; }
+    .results-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .results-head h2 { margin: 0; font-size: 1.25rem; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+    .stat-value { margin-top: 4px; font-size: 1.1rem; font-weight: 700; word-break: break-word; }
+    .tier-high { color: var(--danger); }
+    .tier-medium { color: var(--warn); }
+    .tier-low { color: var(--ok); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { background: #f8fafc; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    .badge { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 0.78rem; font-weight: 700; }
+    .badge.yes { background: var(--danger-bg); color: var(--danger); }
+    .badge.no { background: var(--ok-bg); color: var(--ok); }
+    .section-title { margin: 20px 0 8px; font-size: 1rem; }
+    .empty { color: var(--muted); padding: 16px; }
+    @media print {
+      body { background: #fff; }
+      header { background: #fff; color: #000; padding: 0 0 12px; border-bottom: 1px solid #000; }
+      header p, .notice, .no-print { display: none !important; }
+      main { padding: 0; max-width: none; }
+      #results-section { margin-top: 0; }
+      .card, .stat { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="inner">
+      <h1>CIN Risk Prediction</h1>
+      <p>Pre-CT contrast-induced nephropathy risk scoring prototype</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="notice">
+      <strong>Research prototype only.</strong> Not a medical device and not a
+      substitute for clinical judgement. Predictions are based on a
+      retrospective single-site dataset and have not been externally validated.
+    </div>
+
+    <section class="card no-print">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" type="button" data-tab="single">Single patient</button>
+        <button class="tab-btn" type="button" data-tab="file">Excel / CSV upload</button>
+      </div>
+
+      <div id="tab-single" class="tab-panel active">
+        <form id="patient-form" autocomplete="off">
+          <div class="grid">
+            <div class="field">
+              <label for="patient_id">Patient ID</label>
+              <input id="patient_id" name="patient_id" type="text" value="PATIENT-001" required>
+            </div>
+            <div class="field">
+              <label for="age">Age (years)</label>
+              <input id="age" name="age" type="number" min="18" max="110" step="1" required>
+            </div>
+            <div class="field">
+              <label for="sex">Sex</label>
+              <select id="sex" name="sex" required>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="weight">Weight (kg)</label>
+              <input id="weight" name="weight" type="number" min="0.1" max="200" step="0.1" required>
+            </div>
+            <div class="field">
+              <label for="egfr">eGFR (mL/min/1.73m²)</label>
+              <input id="egfr" name="egfr" type="number" min="0" max="200" step="0.1" required>
+            </div>
+            <div class="field">
+              <label for="baseline_scr_mg_dl">Baseline SCr (mg/dL)</label>
+              <input id="baseline_scr_mg_dl" name="baseline_scr_mg_dl" type="number" min="0.1" max="15" step="0.01" required>
+            </div>
+            <div class="field">
+              <label for="ct_type">CT type</label>
+              <select id="ct_type" name="ct_type" required>
+                <option value="Abdominal/Pelvic CT">Abdominal/Pelvic CT</option>
+                <option value="Thoracic CT">Thoracic CT</option>
+                <option value="Cranial CT">Cranial CT</option>
+                <option value="Other">Other</option>
+                <option value="CT Angiography">CT Angiography</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ct_indication_group">CT indication group</label>
+              <select id="ct_indication_group" name="ct_indication_group" required>
+                <option value="Infection / Sepsis">Infection / Sepsis</option>
+                <option value="Other / Non-specific" selected>Other / Non-specific</option>
+                <option value="Inflammatory / Surgical Abdomen">Inflammatory / Surgical Abdomen</option>
+                <option value="Vascular / Neurovascular">Vascular / Neurovascular</option>
+                <option value="Malignancy / Mass">Malignancy / Mass</option>
+                <option value="Trauma">Trauma</option>
+              </select>
+            </div>
+          </div>
+
+          <fieldset>
+            <legend>Comorbidities / risk factors</legend>
+            <div class="checks">
+              <label class="check-row"><input type="checkbox" name="diabetes"> Diabetes</label>
+              <label class="check-row"><input type="checkbox" name="hypertension"> Hypertension</label>
+              <label class="check-row"><input type="checkbox" name="heart_failure"> Heart failure</label>
+              <label class="check-row"><input type="checkbox" name="ckd"> CKD</label>
+              <label class="check-row"><input type="checkbox" name="coronary_artery_disease"> Coronary artery disease</label>
+              <label class="check-row"><input type="checkbox" name="peripheral_vascular_disease"> Peripheral vascular disease</label>
+              <label class="check-row"><input type="checkbox" name="liver_failure"> Liver failure</label>
+              <label class="check-row"><input type="checkbox" name="anemia"> Anemia</label>
+              <label class="check-row"><input type="checkbox" name="cerebrovascular_disease"> Cerebrovascular disease</label>
+              <label class="check-row"><input type="checkbox" name="dyslipidemia"> Dyslipidemia</label>
+              <label class="check-row"><input type="checkbox" name="smoking_status"> Smoking</label>
+              <label class="check-row"><input type="checkbox" name="prior_kidney_transplant"> Prior kidney transplant</label>
+            </div>
+          </fieldset>
+
+          <label class="inline-check">
+            <input id="single-include-severity" type="checkbox">
+            Include experimental 3-class severity output (not for clinical decisions)
+          </label>
+
+          <div class="actions">
+            <button class="primary" id="single-submit" type="submit">Predict risk</button>
+            <span class="hint">All fields are required. Weight below 30 kg is treated as missing.</span>
+          </div>
+        </form>
+      </div>
+
+      <div id="tab-file" class="tab-panel">
+        <form id="file-form" autocomplete="off">
+          <p class="hint" style="margin-top:0">
+            Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file with one
+            patient per row. Required columns: <code>patient_id, age, sex, weight,
+            egfr, baseline_scr_mg_dl</code>, the 12 comorbidity columns,
+            <code>ct_type</code>, and <code>ct_indication_group</code>.
+          </p>
+          <div class="field" style="max-width:520px">
+            <label for="patient-file">Patient file</label>
+            <input id="patient-file" name="patient_file" type="file" accept=".xlsx,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required>
+          </div>
+          <p class="hint">
+            Need a starting point?
+            <a class="secondary" href="/api/template" download="cin_pre_ct_template.xlsx">Download Excel template</a>
+          </p>
+          <label class="inline-check">
+            <input id="file-include-severity" type="checkbox">
+            Include experimental 3-class severity output (not for clinical decisions)
+          </label>
+          <div class="actions">
+            <button class="primary" id="file-submit" type="submit">Score uploaded file</button>
+            <span class="hint">Invalid rows are rejected and listed in the results.</span>
+          </div>
+        </form>
+      </div>
+
+      <div id="error-box" class="error hidden no-print" role="alert"></div>
+    </section>
+
+    <section id="results-section" class="hidden">
+      <div class="results-head">
+        <h2>Results</h2>
+        <button class="secondary no-print" id="print-btn" type="button">Print results</button>
+      </div>
+      <div id="summary-cards" class="summary-grid"></div>
+      <h3 class="section-title">Predictions</h3>
+      <div class="table-wrap">
+        <table id="predictions-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="issues-block" class="hidden">
+        <h3 class="section-title">Validation issues</h3>
+        <div class="table-wrap">
+          <table id="issues-table">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SAMPLE_REQUIRED_FIELDS = [
+      "patient_id", "age", "sex", "weight", "egfr", "baseline_scr_mg_dl",
+      "ct_type", "ct_indication_group"
+    ];
+    const BINARY_FIELDS = [
+      "diabetes", "hypertension", "heart_failure", "ckd",
+      "coronary_artery_disease", "peripheral_vascular_disease",
+      "liver_failure", "anemia", "cerebrovascular_disease",
+      "dyslipidemia", "smoking_status", "prior_kidney_transplant"
+    ];
+    const LABELS = {
+      patient_id: "Patient ID",
+      cin_probability: "CIN probability",
+      risk_tier: "Risk tier",
+      high_risk_flag: "High-risk flag",
+      flag_threshold: "Flag threshold",
+      model_name: "Model",
+      feature_set_version: "Feature set",
+      experimental_severity: "Experimental severity",
+      source_row_number: "Row",
+      source_id: "Patient/ID",
+      column_name: "Column",
+      issue_code: "Issue code",
+      issue_message: "Message",
+      severity: "Severity"
+    };
+
+    const errorBox = document.getElementById("error-box");
+    const resultsSection = document.getElementById("results-section");
+    const summaryCards = document.getElementById("summary-cards");
+    const predictionsTable = document.getElementById("predictions-table");
+    const issuesBlock = document.getElementById("issues-block");
+    const issuesTable = document.getElementById("issues-table");
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.classList.remove("hidden");
+    }
+
+    function clearError() {
+      errorBox.textContent = "";
+      errorBox.classList.add("hidden");
+    }
+
+    function setBusy(button, busy, label) {
+      button.disabled = busy;
+      if (busy) {
+        button.dataset.label = button.textContent;
+        button.textContent = label || "Working...";
+      } else if (button.dataset.label) {
+        button.textContent = button.dataset.label;
+      }
+    }
+
+    function escapeText(value) {
+      if (value === null || value === undefined) return "";
+      return String(value);
+    }
+
+    function displayValue(key, value) {
+      if (value === null || value === undefined) return "—";
+      if (key === "cin_probability") {
+        const number = Number(value);
+        return Number.isFinite(number) ? `${(number * 100).toFixed(1)}%` : "—";
+      }
+      if (key === "flag_threshold") {
+        const number = Number(value);
+        return Number.isFinite(number) ? number.toFixed(2) : "—";
+      }
+      if (key === "high_risk_flag") {
+        return value ? "Yes" : "No";
+      }
+      if (key === "experimental_severity") {
+        return String(value).replaceAll("_", " ");
+      }
+      return escapeText(value);
+    }
+
+    function clearTable(table) {
+      table.querySelector("thead").replaceChildren();
+      table.querySelector("tbody").replaceChildren();
+    }
+
+    function buildTable(table, columns, rows) {
+      clearTable(table);
+      const thead = table.querySelector("thead");
+      const tbody = table.querySelector("tbody");
+      if (!rows.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = Math.max(columns.length, 1);
+        td.className = "empty";
+        td.textContent = "No rows to display.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+
+      const headRow = document.createElement("tr");
+      columns.forEach((column) => {
+        const th = document.createElement("th");
+        th.textContent = LABELS[column] || column;
+        headRow.appendChild(th);
+      });
+      thead.appendChild(headRow);
+
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        columns.forEach((column) => {
+          const td = document.createElement("td");
+          const value = row[column];
+          if (column === "risk_tier") {
+            const span = document.createElement("span");
+            span.className = `badge ${value === "high" ? "yes" : "no"}`;
+            span.textContent = displayValue(column, value);
+            td.appendChild(span);
+          } else if (column === "high_risk_flag") {
+            const span = document.createElement("span");
+            span.className = `badge ${value ? "yes" : "no"}`;
+            span.textContent = value ? "Yes" : "No";
+            td.appendChild(span);
+          } else {
+            td.textContent = displayValue(column, value);
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addStat(label, value, extraClass) {
+      const div = document.createElement("div");
+      div.className = "stat";
+      const labelEl = document.createElement("div");
+      labelEl.className = "stat-label";
+      labelEl.textContent = label;
+      const valueEl = document.createElement("div");
+      valueEl.className = "stat-value";
+      if (extraClass) valueEl.classList.add(extraClass);
+      valueEl.textContent = value;
+      div.append(labelEl, valueEl);
+      summaryCards.appendChild(div);
+    }
+
+    function renderResult(result) {
+      clearError();
+      resultsSection.classList.remove("hidden");
+      summaryCards.replaceChildren();
+
+      const predictions = result.predictions || [];
+      const issues = result.issues || [];
+      const highRiskCount = predictions.filter((row) => row.high_risk_flag).length;
+
+      if (predictions.length === 1) {
+        const row = predictions[0];
+        addStat("Patient", displayValue("patient_id", row.patient_id));
+        addStat(
+          "CIN probability",
+          displayValue("cin_probability", row.cin_probability),
+          `tier-${row.risk_tier}`
+        );
+        addStat(
+          "Risk tier",
+          displayValue("risk_tier", row.risk_tier),
+          `tier-${row.risk_tier}`
+        );
+        addStat("High-risk flag", row.high_risk_flag ? "Yes" : "No");
+        if (row.experimental_severity !== undefined) {
+          addStat(
+            "Experimental severity",
+            displayValue("experimental_severity", row.experimental_severity)
+          );
+        }
+        addStat("Model", displayValue("model_name", row.model_name));
+      } else {
+        addStat("Rows scored", String(result.rows_scored));
+        addStat("Rows rejected", String(result.rows_rejected));
+        addStat("High-risk flags", `${highRiskCount} / ${predictions.length}`);
+        addStat("Feature set", predictions[0]?.feature_set_version || "—");
+      }
+
+      const predictionColumns = predictions.length
+        ? Object.keys(predictions[0])
+        : [
+            "patient_id", "cin_probability", "risk_tier", "high_risk_flag",
+            "flag_threshold", "model_name", "feature_set_version"
+          ];
+      buildTable(predictionsTable, predictionColumns, predictions);
+
+      if (issues.length) {
+        issuesBlock.classList.remove("hidden");
+        const issueColumns = Object.keys(issues[0]);
+        buildTable(issuesTable, issueColumns, issues);
+      } else {
+        issuesBlock.classList.add("hidden");
+        clearTable(issuesTable);
+      }
+      console.log("CIN prediction result", result);
+    }
+
+    async function readJsonResponse(response) {
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        throw new Error(`Server returned an invalid response (${response.status})`);
+      }
+      if (!response.ok) {
+        throw new Error(payload.error || `Request failed (${response.status})`);
+      }
+      return payload;
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((item) => {
+          item.classList.toggle("active", item === button);
+        });
+        document.querySelectorAll(".tab-panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.id === `tab-${button.dataset.tab}`);
+        });
+        clearError();
+      });
+    });
+
+    document.getElementById("print-btn").addEventListener("click", () => window.print());
+
+    document.getElementById("patient-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = document.getElementById("single-submit");
+      const formData = new FormData(event.currentTarget);
+      const payload = {};
+      SAMPLE_REQUIRED_FIELDS.forEach((field) => {
+        payload[field] = formData.get(field);
+      });
+      BINARY_FIELDS.forEach((field) => {
+        payload[field] = formData.get(field) === "on";
+      });
+
+      setBusy(button, true, "Predicting...");
+      try {
+        const response = await fetch("/api/predict", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            patient: payload,
+            include_severity: document.getElementById("single-include-severity").checked
+          })
+        });
+        renderResult(await readJsonResponse(response));
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setBusy(button, false);
+      }
+    });
+
+    document.getElementById("file-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = document.getElementById("file-submit");
+      const fileInput = document.getElementById("patient-file");
+      const file = fileInput.files[0];
+      if (!file) {
+        showError("Please choose an .xlsx or .csv file.");
+        return;
+      }
+
+      setBusy(button, true, "Scoring...");
+      try {
+        const includeSeverity = document.getElementById("file-include-severity").checked;
+        const response = await fetch(
+          `/api/predict-file?include_severity=${includeSeverity ? "1" : "0"}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/octet-stream",
+              "X-Filename": encodeURIComponent(file.name)
+            },
+            body: await file.arrayBuffer()
+          }
+        );
+        renderResult(await readJsonResponse(response));
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        setBusy(button, false);
+      }
+    });
+  </script>
+</body>
+</html>

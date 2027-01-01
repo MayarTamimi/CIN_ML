@@ -111,13 +111,31 @@ flag_threshold, model_name, feature_set_version
 
 With `--include-severity`, an optional `experimental_severity` column is added.
 
+### Run the simple web frontend
+
+```powershell
+python -m src.frontend
+# open http://127.0.0.1:8000
+```
+
+The frontend provides two modes:
+
+- **Single patient**: enter the pre-CT fields in a form and predict one patient.
+- **Excel / CSV upload**: upload an `.xlsx` or `.csv` file with one patient per
+  row, or download the Excel template from the page.
+
+Results are shown in the browser and printed to the server terminal. You can
+also print the results page with the browser's print button. The frontend uses
+the same validation and model artifacts as the inference CLI, including
+optional experimental 3-class severity output.
+
 ### Tests
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Current verification: **59 tests passing**.
+Current verification: **69 tests passing**.
 
 ## Project layout
 
@@ -133,6 +151,8 @@ src/load.py           Load raw, clean, and quality-issue rows into Supabase
 src/build_dataset.py  Leakage-safe pre-CT feature engineering and dataset export
 src/model.py          Model comparison, calibration, temporal validation, metrics
 src/predict.py        Pre-CT inference module and CLI
+src/frontend.py       Simple web frontend/API server for single-patient or file scoring
+frontend/index.html   Frontend page (single patient form + Excel/CSV upload)
 src/pipeline.py       Orchestrates Extract/Transform/Load and ML export
 sql/                  Supabase table creation SQL
 scripts/              Connection/storage diagnostic scripts

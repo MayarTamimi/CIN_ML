@@ -315,4 +315,4 @@ python -m src.predict --input examples/pre_ct_input.csv --output examples/pre_ct
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Current verification: **59 tests passing**.
+Current verification: **69 tests passing**.
