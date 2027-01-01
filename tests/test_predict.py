@@ -25,7 +25,11 @@ from src.build_dataset import (
     engineer_features,
     normalize_pre_ct_input,
 )
-from src.model import DEFAULT_FLAG_THRESHOLD, assign_risk_tiers
+from src.model import (
+    DEFAULT_FLAG_THRESHOLD,
+    assign_risk_tiers,
+    make_model_pipeline,
+)
 from src.predict import (
     PREDICTION_COLUMNS,
     main,
@@ -58,27 +62,31 @@ class PredictTests(unittest.TestCase):
         cls.binary_path = Path(cls.tmp.name) / "binary.joblib"
         cls.severity_path = Path(cls.tmp.name) / "severity.joblib"
 
-        binary_model = HistGradientBoostingClassifier(
-            max_iter=20, max_depth=2, random_state=42
+        binary_model = make_model_pipeline(
+            HistGradientBoostingClassifier(
+                max_iter=20, max_depth=2, random_state=42
+            )
         ).fit(X, y_binary)
         joblib.dump({
             "model_name": "test_binary_hgb",
             "model": binary_model,
             "feature_columns": list(X.columns),
-            "feature_set_version": "1.1.0",
+            "feature_set_version": "2.0.0",
             "risk_tier_thresholds": dict(RISK_TIER_THRESHOLDS),
             "flag_threshold": DEFAULT_FLAG_THRESHOLD,
             "status": "primary",
         }, cls.binary_path)
 
-        severity_model = HistGradientBoostingClassifier(
-            max_iter=20, max_depth=2, random_state=42
+        severity_model = make_model_pipeline(
+            HistGradientBoostingClassifier(
+                max_iter=20, max_depth=2, random_state=42
+            )
         ).fit(X, y_severity)
         joblib.dump({
             "model_name": "test_severity_hgb",
             "model": severity_model,
             "feature_columns": list(X.columns),
-            "feature_set_version": "1.1.0",
+            "feature_set_version": "2.0.0",
             "classes": list(SEVERITY_CLASSES),
             "status": "experimental_secondary",
         }, cls.severity_path)
@@ -129,7 +137,7 @@ class PredictTests(unittest.TestCase):
             (predictions["model_name"] == "test_binary_hgb").all()
         )
         self.assertTrue(
-            (predictions["feature_set_version"] == "1.1.0").all()
+            (predictions["feature_set_version"] == "2.0.0").all()
         )
 
     def test_optional_experimental_severity_output(self):
@@ -188,6 +196,25 @@ class PredictTests(unittest.TestCase):
         broken = self.raw_input.drop(columns=["egfr"])
         with self.assertRaises(ValidationError):
             predict_pre_ct_data(broken, binary_artifact=self.binary_artifact)
+
+    def test_low_weight_is_scored_with_pipeline_imputation(self):
+        low_weight = self.raw_input.copy()
+        low_weight.loc[0, "weight"] = 20.0
+        result = predict_pre_ct_data(
+            low_weight, binary_artifact=self.binary_artifact
+        )
+        self.assertEqual(result["rows_scored"], 8)
+        self.assertEqual(result["rows_rejected"], 0)
+        self.assertEqual(
+            result["issues"]["issue_code"].tolist(), ["implausible_weight"]
+        )
+
+        features = engineer_features(normalize_pre_ct_input(low_weight))
+        self.assertTrue(np.isnan(features.loc[0, "weight"]))
+        expected = self.binary_artifact["model"].predict_proba(features)[:, 1]
+        np.testing.assert_allclose(
+            result["predictions"]["cin_probability"].to_numpy(), expected
+        )
 
     def test_flag_threshold_override(self):
         result = predict_pre_ct_data(

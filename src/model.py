@@ -6,10 +6,12 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import (
     HistGradientBoostingClassifier,
     RandomForestClassifier,
 )
+from sklearn.impute import SimpleImputer
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -24,10 +26,15 @@ from sklearn.model_selection import (
     StratifiedKFold,
 )
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.tree import DecisionTreeClassifier
 
 from src.build_dataset import (
+    BINARY_FEATURES,
+    CATEGORICAL_FEATURES,
+    FEATURE_COLUMNS,
     FEATURE_SET_VERSION,
+    NUMERIC_FEATURES,
     SEVERITY_CLASSES,
     build_ml_dataset,
     temporal_train_mask,
@@ -46,6 +53,18 @@ DEFAULT_IMPORTANCE_REPEATS = 10
 DEFAULT_FLAG_THRESHOLD = 0.15
 MAX_CALIBRATION_ECE = 0.10
 THRESHOLD_GRID = [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.50]
+MODELING_REFERENCE = "CA_AKI_Analysis.ipynb"
+
+NOTEBOOK_LR_PARAMS = {
+    "alpha": 10.0,
+    "class_weight": "balanced",
+}
+NOTEBOOK_RF_PARAMS = {
+    "n_estimators": 300,
+    "max_depth": 10,
+    "min_samples_split": 30,
+    "class_weight": "balanced",
+}
 
 
 def _safe_div(numerator, denominator):
@@ -229,57 +248,151 @@ def bootstrap_confidence_interval(y_true, y_proba, metric_fn,
     return [lower, upper]
 
 
-def _make_binary_logistic_pipeline():
+def make_preprocessor(scale=False, columns=None):
+    columns = list(columns or FEATURE_COLUMNS)
+    numeric_cols = [column for column in NUMERIC_FEATURES if column in columns]
+    binary_cols = [column for column in BINARY_FEATURES if column in columns]
+    categorical_cols = [
+        column for column in CATEGORICAL_FEATURES if column in columns
+    ]
+    transformers = []
+    if numeric_cols:
+        numeric_steps = [("imputer", SimpleImputer(strategy="median"))]
+        if scale:
+            numeric_steps.append(("scaler", StandardScaler()))
+        transformers.append(("num", Pipeline(numeric_steps), numeric_cols))
+    if binary_cols:
+        transformers.append(("bin", "passthrough", binary_cols))
+    if categorical_cols:
+        transformers.append((
+            "cat",
+            OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+            categorical_cols,
+        ))
+    return ColumnTransformer(transformers)
+
+
+def make_model_pipeline(estimator, columns=None, scale=False):
     return Pipeline([
-        ("scaler", StandardScaler()),
-        ("clf", LogisticRegression(
-            class_weight=None,
-            max_iter=2000,
-            random_state=DEFAULT_SEED,
-        )),
+        ("prep", make_preprocessor(scale=scale, columns=columns)),
+        ("clf", estimator),
     ])
 
 
-def _make_multiclass_logistic_pipeline():
-    return Pipeline([
-        ("scaler", StandardScaler()),
-        ("clf", LogisticRegression(
+def _make_binary_logistic_pipeline(columns=None, alpha=1.0, class_weight=None):
+    return make_model_pipeline(
+        LogisticRegression(
+            alpha=alpha,
+            class_weight=class_weight,
+            max_iter=2000,
+            random_state=DEFAULT_SEED,
+        ),
+        columns=columns,
+        scale=True,
+    )
+
+
+def _make_decision_tree_pipeline(columns=None):
+    return make_model_pipeline(
+        DecisionTreeClassifier(
+            max_depth=10,
+            min_samples_split=2,
+            min_samples_leaf=10,
             class_weight="balanced",
-            max_iter=2000,
             random_state=DEFAULT_SEED,
-        )),
-    ])
-
-
-def _make_unweighted_random_forest(max_depth=None):
-    return RandomForestClassifier(
-        n_estimators=100,
-        min_samples_leaf=2,
-        max_depth=max_depth,
-        class_weight=None,
-        random_state=DEFAULT_SEED,
-        n_jobs=-1,
+        ),
+        columns=columns,
+        scale=False,
     )
 
 
-def _make_calibrated_random_forest():
-    return CalibratedClassifierCV(
-        _make_unweighted_random_forest(max_depth=4),
-        method="sigmoid",
-        cv=3,
+def _make_random_forest_pipeline(
+    columns=None, n_estimators=300, max_depth=10, min_samples_leaf=1,
+    min_samples_split=30, class_weight="balanced",
+):
+    return make_model_pipeline(
+        RandomForestClassifier(
+            n_estimators=n_estimators,
+            min_samples_leaf=min_samples_leaf,
+            min_samples_split=min_samples_split,
+            max_depth=max_depth,
+            class_weight=class_weight,
+            random_state=DEFAULT_SEED,
+            n_jobs=-1,
+        ),
+        columns=columns,
+        scale=False,
     )
 
 
-def _make_calibrated_hist_gradient_boosting():
-    return CalibratedClassifierCV(
+def _make_calibrated_random_forest(columns=None):
+    return make_model_pipeline(
+        CalibratedClassifierCV(
+            RandomForestClassifier(
+                n_estimators=100,
+                min_samples_leaf=1,
+                max_depth=10,
+                min_samples_split=30,
+                class_weight="balanced",
+                random_state=DEFAULT_SEED,
+                n_jobs=-1,
+            ),
+            method="sigmoid",
+            cv=3,
+        ),
+        columns=columns,
+        scale=False,
+    )
+
+
+def _make_hist_gradient_boosting_pipeline(columns=None, class_weight=None):
+    return make_model_pipeline(
         HistGradientBoostingClassifier(
             max_iter=100,
             max_depth=2,
-            class_weight=None,
+            class_weight=class_weight,
             random_state=DEFAULT_SEED,
         ),
-        method="sigmoid",
-        cv=3,
+        columns=columns,
+        scale=False,
+    )
+
+
+def _make_calibrated_hist_gradient_boosting(columns=None):
+    return make_model_pipeline(
+        CalibratedClassifierCV(
+            HistGradientBoostingClassifier(
+                max_iter=100,
+                max_depth=2,
+                class_weight=None,
+                random_state=DEFAULT_SEED,
+            ),
+            method="sigmoid",
+            cv=3,
+        ),
+        columns=columns,
+        scale=False,
+    )
+
+
+def _make_multiclass_logistic_pipeline(columns=None):
+    return make_model_pipeline(
+        LogisticRegression(
+            class_weight="balanced",
+            max_iter=2000,
+            random_state=DEFAULT_SEED,
+        ),
+        columns=columns,
+        scale=True,
+    )
+
+
+def _make_multiclass_random_forest_pipeline(columns=None):
+    return _make_random_forest_pipeline(
+        columns=columns,
+        n_estimators=100,
+        min_samples_leaf=2,
+        class_weight="balanced",
     )
 
 
@@ -303,17 +416,26 @@ def binary_model_specs():
             "name": "logistic_regression",
             "kind": "model",
             "columns": None,
-            "estimator": _make_binary_logistic_pipeline,
-            "param_grid": {"clf__alpha": [1.0, 10.0]},
+            "estimator": lambda columns=None: _make_binary_logistic_pipeline(
+                columns=columns,
+                alpha=NOTEBOOK_LR_PARAMS["alpha"],
+                class_weight=NOTEBOOK_LR_PARAMS["class_weight"],
+            ),
+            "param_grid": None,
+        },
+        {
+            "name": "decision_tree",
+            "kind": "model",
+            "columns": None,
+            "estimator": _make_decision_tree_pipeline,
+            "param_grid": None,
         },
         {
             "name": "random_forest",
             "kind": "model",
             "columns": None,
-            "estimator": lambda: _make_unweighted_random_forest(),
-            "param_grid": {
-                "max_depth": [4, 8],
-            },
+            "estimator": _make_random_forest_pipeline,
+            "param_grid": None,
         },
         {
             "name": "random_forest_calibrated",
@@ -326,13 +448,9 @@ def binary_model_specs():
             "name": "hist_gradient_boosting",
             "kind": "model",
             "columns": None,
-            "estimator": lambda: HistGradientBoostingClassifier(
-                max_iter=100,
-                class_weight=None,
-                random_state=DEFAULT_SEED,
-            ),
+            "estimator": _make_hist_gradient_boosting_pipeline,
             "param_grid": {
-                "max_depth": [2, 3],
+                "clf__max_depth": [2, 3],
             },
         },
         {
@@ -359,34 +477,25 @@ def multiclass_model_specs():
             "kind": "model",
             "columns": None,
             "estimator": _make_multiclass_logistic_pipeline,
-            "param_grid": {"clf__alpha": [1.0, 10.0]},
+            "param_grid": {"clf__alpha": [0.1, 1.0, 10.0]},
         },
         {
             "name": "random_forest",
             "kind": "model",
             "columns": None,
-            "estimator": lambda: RandomForestClassifier(
-                n_estimators=100,
-                min_samples_leaf=2,
-                class_weight="balanced",
-                random_state=DEFAULT_SEED,
-                n_jobs=-1,
-            ),
-            "param_grid": {
-                "max_depth": [4, 8],
-            },
+            "estimator": _make_multiclass_random_forest_pipeline,
+            "param_grid": None,
         },
         {
             "name": "hist_gradient_boosting",
             "kind": "model",
             "columns": None,
-            "estimator": lambda: HistGradientBoostingClassifier(
-                max_iter=100,
+            "estimator": lambda columns=None: _make_hist_gradient_boosting_pipeline(
+                columns=columns,
                 class_weight="balanced",
-                random_state=DEFAULT_SEED,
             ),
             "param_grid": {
-                "max_depth": [2, 3],
+                "clf__max_depth": [2, 3],
             },
         },
     ]
@@ -399,7 +508,7 @@ def _fit_split(spec, X_train, y_train, inner_splits, seed, task):
     if spec["kind"] == "majority":
         return None, columns, int(np.bincount(y_train).argmax())
 
-    estimator = spec["estimator"]()
+    estimator = spec["estimator"](columns)
     X_train = X_train[columns]
     param_grid = spec["param_grid"]
     if param_grid:
@@ -570,12 +679,12 @@ def evaluate_temporal_validation(X, y, ct_date, specs, cutoff_year,
 
 
 def compute_permutation_importance(model, X, y, n_repeats=DEFAULT_IMPORTANCE_REPEATS,
-                                   seed=DEFAULT_SEED):
+                                   seed=DEFAULT_SEED, scoring="roc_auc"):
     result = permutation_importance(
         model,
         X,
         np.asarray(y).astype(int),
-        scoring="average_precision",
+        scoring=scoring,
         n_repeats=n_repeats,
         random_state=seed,
         n_jobs=1,
@@ -589,6 +698,124 @@ def compute_permutation_importance(model, X, y, n_repeats=DEFAULT_IMPORTANCE_REP
         })
     rows.sort(key=lambda row: row["importance_mean"], reverse=True)
     return rows
+
+
+def _cleaned_encoded_feature_names(model):
+    if not isinstance(model, Pipeline):
+        return []
+    prep = model.named_steps.get("prep")
+    if prep is None or not hasattr(prep, "get_feature_names_out"):
+        return []
+    names = [str(name) for name in prep.get_feature_names_out()]
+    return [name.split("__", 1)[1] if "__" in name else name for name in names]
+
+
+def extract_logistic_coefficients(model):
+    if not isinstance(model, Pipeline):
+        return None
+    clf = model.named_steps.get("clf")
+    if not isinstance(clf, LogisticRegression):
+        return None
+    names = _cleaned_encoded_feature_names(model)
+    coefficients = clf.coef_[0]
+    rows = [
+        {
+            "feature": name,
+            "coefficient": float(coefficient),
+            "odds_ratio": float(np.exp(coefficient)),
+        }
+        for name, coefficient in zip(names, coefficients)
+    ]
+    rows.sort(key=lambda row: abs(row["coefficient"]), reverse=True)
+    return rows
+
+
+def extract_tree_feature_importance(model):
+    if not isinstance(model, Pipeline):
+        return None
+    clf = model.named_steps.get("clf")
+    if not hasattr(clf, "feature_importances_"):
+        return None
+    names = _cleaned_encoded_feature_names(model)
+    rows = [
+        {
+            "feature": name,
+            "importance": float(importance),
+        }
+        for name, importance in zip(names, clf.feature_importances_)
+    ]
+    rows.sort(key=lambda row: row["importance"], reverse=True)
+    return rows
+
+
+def _build_notebook_reference_model(kind, X, y_binary, seed):
+    if kind == "logistic_regression":
+        model = make_model_pipeline(
+            LogisticRegression(
+                max_iter=2000,
+                random_state=seed,
+                **NOTEBOOK_LR_PARAMS,
+            ),
+            columns=list(X.columns),
+            scale=True,
+        )
+    elif kind == "random_forest":
+        model = make_model_pipeline(
+            RandomForestClassifier(
+                min_samples_leaf=1,
+                random_state=seed,
+                n_jobs=-1,
+                **NOTEBOOK_RF_PARAMS,
+            ),
+            columns=list(X.columns),
+            scale=False,
+        )
+    else:
+        raise ValueError(f"Unknown notebook reference model: {kind}")
+    model.fit(X, y_binary)
+    return model
+
+
+def build_explainability(X, y_binary, binary_artifact, importance_repeats,
+                         seed):
+    if binary_artifact is None:
+        return None
+    columns = list(binary_artifact["feature_columns"])
+    final_model = binary_artifact["model"]
+    y_binary = np.asarray(y_binary).astype(int)
+
+    permutation_payload = {
+        "scope": "full_dataset_final_model",
+        "scoring": "roc_auc",
+        "n_repeats": int(importance_repeats),
+        "features": compute_permutation_importance(
+            final_model,
+            X[columns],
+            y_binary,
+            n_repeats=importance_repeats,
+            seed=seed,
+            scoring="roc_auc",
+        ),
+    }
+
+    lr_reference = _build_notebook_reference_model(
+        "logistic_regression", X, y_binary, seed
+    )
+    rf_reference = _build_notebook_reference_model(
+        "random_forest", X, y_binary, seed
+    )
+    return {
+        "reference_notebook": MODELING_REFERENCE,
+        "permutation_importance": permutation_payload,
+        "logistic_regression_coefficients": {
+            "params": NOTEBOOK_LR_PARAMS,
+            "features": extract_logistic_coefficients(lr_reference),
+        },
+        "random_forest_feature_importance": {
+            "params": NOTEBOOK_RF_PARAMS,
+            "features": extract_tree_feature_importance(rf_reference),
+        },
+    }
 
 
 def run_feature_ablation(X, y, base_spec, n_splits, inner_splits, seed,
@@ -824,28 +1051,27 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
         },
     )
 
-    permutation_importance_payload = None
-    if binary_artifact is not None:
-        columns = binary_artifact["feature_columns"]
-        permutation_importance_payload = {
-            "scope": "full_dataset_final_model",
-            "scoring": "average_precision",
-            "n_repeats": int(importance_repeats),
-            "features": compute_permutation_importance(
-                binary_artifact["model"],
-                X[columns],
-                y_binary,
-                n_repeats=importance_repeats,
-                seed=seed,
-            ),
-        }
+    explainability = build_explainability(
+        X,
+        y_binary,
+        binary_artifact,
+        importance_repeats=importance_repeats,
+        seed=seed,
+    )
+    permutation_importance_payload = (
+        explainability["permutation_importance"]
+        if explainability is not None else None
+    )
 
     metrics_payload = {
         "feature_set_version": metadata["feature_set_version"],
+        "feature_policy": metadata.get("feature_policy"),
+        "modeling_reference": MODELING_REFERENCE,
         "feature_columns": list(X.columns),
         "rows": int(len(X)),
         "target": metadata["target"],
         "risk_tiers": metadata["risk_tiers"],
+        "preprocessing": metadata.get("preprocessing"),
         "evaluation": {
             "n_splits": n_splits,
             "n_repeats": n_repeats,
@@ -864,6 +1090,7 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
             ).get("cutoff_year"),
             "feature_ablation_enabled": bool(enable_feature_ablation),
         },
+        "explainability": explainability,
         "binary_models": {
             name: result["summary"]
             for name, result in binary_results.items()
@@ -982,7 +1209,7 @@ def _print_summary(payload):
         )
     importance = best.get("permutation_importance")
     if importance:
-        print("  top permutation importance features (average_precision):")
+        print("  top permutation importance features (ROC-AUC drop):")
         for row in importance["features"][:10]:
             print(
                 f"    {row['feature']}: "

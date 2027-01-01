@@ -146,10 +146,16 @@ class ModelingSmokeTests(unittest.TestCase):
             self.assertTrue(metrics_file.exists())
             saved = json.loads(metrics_file.read_text(encoding="utf-8"))
 
-            self.assertEqual(saved["rows"], 1346)
-            self.assertEqual(saved["feature_set_version"], "1.1.0")
+            self.assertEqual(saved["rows"], 1359)
+            self.assertEqual(saved["feature_set_version"], "2.0.0")
+            self.assertIn("CA_AKI_Analysis.ipynb", saved["modeling_reference"])
+            self.assertEqual(saved["feature_columns"], dataset["metadata"]["feature_columns"])
+            self.assertIn("preprocessing", saved)
             self.assertIn("binary_models", saved)
             self.assertIn("multiclass_models", saved)
+            self.assertIn("logistic_regression", saved["binary_models"])
+            self.assertIn("decision_tree", saved["binary_models"])
+            self.assertIn("random_forest", saved["binary_models"])
             self.assertEqual(
                 set(saved["multiclass_best_model"]["classes"]),
                 set(SEVERITY_CLASSES),
@@ -187,18 +193,32 @@ class ModelingSmokeTests(unittest.TestCase):
             self.assertIn("temporal_validation", saved)
             self.assertEqual(saved["temporal_validation"]["cutoff_year"], 2023)
             self.assertEqual(
-                saved["temporal_validation"]["train_rows"], 859
+                saved["temporal_validation"]["train_rows"], 871
             )
-            self.assertEqual(saved["temporal_validation"]["test_rows"], 487)
+            self.assertEqual(saved["temporal_validation"]["test_rows"], 488)
             self.assertIn("feature_ablation", saved)
             self.assertIn(
                 "permutation_importance", saved["binary_best_model"]
+            )
+            explainability = saved["explainability"]
+            self.assertEqual(
+                explainability["permutation_importance"]["scoring"], "roc_auc"
+            )
+            self.assertEqual(
+                explainability["permutation_importance"]["features"][0]["feature"],
+                "age",
+            )
+            self.assertTrue(
+                explainability["logistic_regression_coefficients"]["features"]
+            )
+            self.assertTrue(
+                explainability["random_forest_feature_importance"]["features"]
             )
 
             binary_artifact = joblib.load(
                 Path(tmp) / saved["binary_best_model"]["artifact"]
             )
-            self.assertEqual(binary_artifact["feature_set_version"], "1.1.0")
+            self.assertEqual(binary_artifact["feature_set_version"], "2.0.0")
             self.assertEqual(
                 binary_artifact["flag_threshold"], DEFAULT_FLAG_THRESHOLD
             )

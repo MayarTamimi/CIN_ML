@@ -163,10 +163,6 @@ def predict_pre_ct_data(data, binary_artifact=None, severity_artifact=None,
             + ", ".join(missing_binary)
         )
     binary_input = features[binary_columns]
-    if binary_input.isna().any().any():
-        raise ValidationError(
-            "Engineered inference features contain missing values"
-        )
 
     binary_proba = _model_probabilities(binary_artifact["model"], binary_input)[:, 1]
     binary_proba = np.clip(np.asarray(binary_proba, dtype=float), 0.0, 1.0)
@@ -197,10 +193,6 @@ def predict_pre_ct_data(data, binary_artifact=None, severity_artifact=None,
                 + ", ".join(missing_severity)
             )
         severity_input = features[severity_columns]
-        if severity_input.isna().any().any():
-            raise ValidationError(
-                "Engineered severity inference features contain missing values"
-            )
         classes = list(severity_artifact.get("classes", SEVERITY_CLASSES))
         encoded = severity_artifact["model"].predict(severity_input)
         predictions["experimental_severity"] = [
