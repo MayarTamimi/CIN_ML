@@ -1,6 +1,87 @@
 # Release Notes
 
-## v1.0.0 — 2027-01-01 — Frozen CIN model and inference release
+## v1.1.0-candidate - 2027-01-01 - Unreleased model integration candidate
+
+Working candidate integrating `origin/main` ETL corrections and the
+`CA_AKI_Analysis.ipynb` modeling workflow. This candidate is **not tagged**;
+the frozen `v1.0.0` tag remains at `79dbb3a`.
+
+### Included
+
+- Corrected ETL and validation from `origin/main`:
+  - Separate CIN (`delta >= 0.5` or `ratio >= 1.25`) and KDIGO (`delta >= 0.3`
+    or `ratio >= 1.5`) derivations.
+  - 1,359 clean rows retained; 161 CIN positives; date range 2020-01-07 to
+    2026-01-11.
+  - 12 implausible-weight warnings (`weight < 30 kg`) and 6 KDIGO label-mismatch
+    warnings; no rows rejected by the corrected ETL.
+- Notebook-aligned feature set `2.0.0`: 19 pre-CT features
+  (`age`, `sex`, `weight`, `egfr`, `baseline_scr_mg_dl`, 12 binary
+  comorbidities, `ct_type`, `ct_indication_group`), with preprocessing fitted
+  inside each model pipeline.
+- New primary binary model: `random_forest_calibrated` (sigmoid-calibrated
+  random forest) with
+  - CV PR-AUC `0.2202 +/- 0.0051`
+  - CV ROC-AUC `0.6633 +/- 0.0088`
+  - CV Brier `0.1009 +/- 0.0002`
+  - CV ECE `0.0144 +/- 0.0003`
+  - Temporal holdout PR-AUC `0.2789`, ROC-AUC `0.6720`, Brier `0.1042`,
+    ECE `0.0186`.
+- New experimental secondary severity model: `hist_gradient_boosting`
+  (binary macro F1 `0.3800 +/- 0.0073`, balanced accuracy
+  `0.4102 +/- 0.0108`; severe CIN recall remains poor).
+- Explainability payload in `models/metrics.json`: final-model ROC-AUC
+  permutation importance, notebook-reference logistic coefficients/odds ratios,
+  and random-forest impurity importance.
+- Updated `data/ml/` ignored exports, `models/` artifacts, example predictions,
+  README, model card, and release manifest.
+
+### Candidate decisions
+
+- Feature set `2.0.0` uses the explicit 19-feature pre-CT notebook whitelist;
+  one-hot encoding is not materialized in the exported feature CSV.
+- Preprocessing uses fold-fitted median imputation for numeric features,
+  `OneHotEncoder(handle_unknown="ignore")` for categorical features, and
+  scaling only for logistic regression.
+- Weights below 30 kg are converted to missing during feature engineering and
+  imputed by the model pipeline.
+- Primary model selection maximizes mean PR-AUC among candidates with mean ECE
+  `<= 0.10`.
+- Default high-risk flag threshold remains `0.15` (aligned with the high tier;
+  Youden J `0.235` on the evaluated grid, flagging `20.2%`).
+- The 18-feature variant dropping `ct_indication_group` was CV-favorable
+  (`+0.0062` PR-AUC) but is archived as **not adopted**.
+- Severity output remains `experimental_secondary`.
+
+### Verification
+
+- Dataset SHA-256:
+  `8fa3c68158df95beb2b73d5ed07d1c89174817bcc93b6ce4d79d5b9a54de5031`
+- Temporal holdout split: 871 train / 488 test rows; 101 / 60 positives.
+- Test suite: **59/59 passing** with
+  `python -m unittest discover -s tests -p "test_*.py" -v`.
+- Example inference: 3 synthetic rows scored successfully with
+  `random_forest_calibrated`, feature set `2.0.0`.
+
+### Known limitations
+
+- Retrospective single-dataset development; no external validation.
+- Sparse severe CIN class (26 cases) limits severity modelling.
+- The low-risk tier contains only 30 patients, and temporal tier proportions
+  differ from cross-validation.
+- Not a medical device; clinical use requires prospective evaluation, local
+  validation, and governance review.
+
+### Upgrade notes
+
+No release tag has been created for this candidate yet. The corrected ETL
+changes the clean dataset shape and target definitions, and feature set `2.0.0`
+changes the artifact feature count from 33 to 19 with in-pipeline
+preprocessing. `data/raw/`, `data/extracted/`, and `data/ml/` remain
+git-ignored generated data; `.env` remains untracked. Use the commands in
+`README.md` to rebuild the dataset and regenerate metrics locally.
+
+## v1.0.0 - 2027-01-01 - Frozen CIN model and inference release
 
 First frozen release of the CIN data pipeline and pre-CT risk model.
 
