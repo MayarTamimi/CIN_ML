@@ -882,7 +882,7 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
             ),
             "permutation_importance": permutation_importance_payload,
             "artifact": (
-                str(output_dir / "best_binary_model.joblib")
+                (output_dir / "best_binary_model.joblib").name
                 if binary_artifact is not None else None
             ),
         },
@@ -903,7 +903,7 @@ def run_modeling(dataset=None, output_dir=OUTPUT_DIR, n_splits=DEFAULT_N_SPLITS,
             "classes": SEVERITY_CLASSES,
             "confusion_matrix_repeat0": confusion.tolist(),
             "artifact": (
-                str(output_dir / "best_3class_model.joblib")
+                (output_dir / "best_3class_model.joblib").name
                 if multiclass_artifact is not None else None
             ),
         },

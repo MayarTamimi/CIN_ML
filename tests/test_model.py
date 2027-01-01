@@ -196,7 +196,7 @@ class ModelingSmokeTests(unittest.TestCase):
             )
 
             binary_artifact = joblib.load(
-                Path(saved["binary_best_model"]["artifact"])
+                Path(tmp) / saved["binary_best_model"]["artifact"]
             )
             self.assertEqual(binary_artifact["feature_set_version"], "1.1.0")
             self.assertEqual(
@@ -208,7 +208,7 @@ class ModelingSmokeTests(unittest.TestCase):
                 {"low_upper": 0.05, "medium_upper": 0.15},
             )
             multiclass_artifact = joblib.load(
-                Path(saved["multiclass_best_model"]["artifact"])
+                Path(tmp) / saved["multiclass_best_model"]["artifact"]
             )
             self.assertEqual(multiclass_artifact["classes"], SEVERITY_CLASSES)
             self.assertEqual(

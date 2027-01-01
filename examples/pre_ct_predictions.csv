@@ -1,0 +1,4 @@
+patient_id,cin_probability,risk_tier,high_risk_flag,flag_threshold,model_name,feature_set_version,experimental_severity
+SAMPLE-001,0.2742610419171813,high,True,0.15,hist_gradient_boosting,1.1.0,no_cin
+SAMPLE-002,0.019683340489544492,low,False,0.15,hist_gradient_boosting,1.1.0,no_cin
+SAMPLE-003,0.13212502573490043,medium,False,0.15,hist_gradient_boosting,1.1.0,cin_non_severe
