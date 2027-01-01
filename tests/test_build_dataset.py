@@ -11,12 +11,16 @@ os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
 os.environ.setdefault("SUPABASE_SECRET_KEY", "test-key")
 os.environ.setdefault("SUPABASE_BUCKET", "test-bucket")
 
+import numpy as np
 import pandas as pd
 
 from src.build_dataset import (
-    CT_INDICATION_GROUPS,
-    CT_TYPES,
-    OUTPUT_DIR,
+    BINARY_FEATURES,
+    CATEGORICAL_FEATURES,
+    FEATURE_COLUMNS,
+    INPUT_FILE,
+    MIN_PLAUSIBLE_WEIGHT_KG,
+    NUMERIC_FEATURES,
     PRE_CT_INPUT_COLUMNS,
     SEVERITY_CLASSES,
     build_ml_dataset,
@@ -24,7 +28,7 @@ from src.build_dataset import (
     normalize_pre_ct_input,
     save_ml_dataset,
 )
-from src.build_dataset import INPUT_FILE
+from src.model import make_preprocessor
 from src.validate import (
     FORBIDDEN_FEATURE_COLUMNS,
     ValidationError,
@@ -44,23 +48,24 @@ class BuildDatasetTests(unittest.TestCase):
         dataset = self.dataset
         features = dataset["features"]
 
-        self.assertEqual(len(features), 1346)
-        self.assertEqual(features.shape[1], 33)
+        self.assertEqual(len(features), 1359)
+        self.assertEqual(features.shape[1], 19)
         self.assertEqual(int(dataset["target_cin"].sum()), 161)
-        self.assertAlmostEqual(dataset["target_cin"].mean(), 161 / 1346, places=5)
+        self.assertAlmostEqual(dataset["target_cin"].mean(), 161 / 1359, places=5)
         self.assertEqual(
             dataset["severity_label"].value_counts().to_dict(),
-            {"no_cin": 1185, "cin_non_severe": 135, "cin_severe": 26},
+            {"no_cin": 1198, "cin_non_severe": 135, "cin_severe": 26},
         )
-        self.assertEqual(len(dataset["patient_id"]), 1346)
-        self.assertEqual(len(dataset["ct_date"]), 1346)
+        self.assertEqual(len(dataset["patient_id"]), 1359)
+        self.assertEqual(len(dataset["ct_date"]), 1359)
         self.assertTrue(
             set(dataset["ct_date"]).issubset(set(pd.to_datetime(self.clean["ct_date"])))
         )
 
-    def test_features_are_leakage_safe_and_numeric(self):
+    def test_features_follow_pre_ct_whitelist_and_are_leakage_safe(self):
         features = self.dataset["features"]
 
+        self.assertEqual(list(features.columns), FEATURE_COLUMNS)
         assert_leakage_safe_features(features.columns)
         self.assertTrue(
             set(features.columns).isdisjoint(FORBIDDEN_FEATURE_COLUMNS)
@@ -86,40 +91,60 @@ class BuildDatasetTests(unittest.TestCase):
         for column in forbidden:
             self.assertNotIn(column, features.columns)
 
-        for column in features.columns:
+        for column in NUMERIC_FEATURES:
             self.assertTrue(pd.api.types.is_numeric_dtype(features[column]), column)
-        self.assertFalse(features.isna().any().any())
-        self.assertFalse((features == float("inf")).any().any())
+        for column in BINARY_FEATURES:
+            self.assertTrue(set(features[column].unique()).issubset({0, 1}))
+        for column in CATEGORICAL_FEATURES:
+            self.assertTrue(features[column].map(type).eq(str).all())
 
-    def test_engineered_features_match_source_columns(self):
+        self.assertEqual(
+            features.isna().sum().to_dict(),
+            {column: (12 if column == "weight" else 0) for column in FEATURE_COLUMNS},
+        )
+        self.assertFalse(np.isinf(features.select_dtypes(include=[np.number])).any().any())
+
+    def test_feature_values_match_clean_source(self):
         features = self.dataset["features"]
         source = self.clean.reset_index(drop=True)
 
-        expected_ratio = source["weight"] / source["egfr"]
-        self.assertTrue(
-            (features["weight_to_egfr_ratio"] - expected_ratio).abs().max() < 1e-9
+        expected_weight = source["weight"].astype(float).where(
+            source["weight"] >= MIN_PLAUSIBLE_WEIGHT_KG
         )
-        self.assertTrue((features["egfr_below_60"] == (source["egfr"] < 60)).all())
-        self.assertTrue((features["age_ge_65"] == (source["age"] >= 65)).all())
-        self.assertTrue((features["sex_male"] == (source["sex"] == "male")).all())
+        np.testing.assert_allclose(
+            features["weight"].to_numpy(),
+            expected_weight.to_numpy(),
+            equal_nan=True,
+        )
+        for column in ["age", "egfr", "baseline_scr_mg_dl"]:
+            np.testing.assert_allclose(
+                features[column].to_numpy(),
+                source[column].astype(float).to_numpy(),
+            )
+        for column in BINARY_FEATURES:
+            self.assertTrue(
+                (features[column].to_numpy() == source[column].astype(bool).astype(int).to_numpy()).all()
+            )
+        for column in CATEGORICAL_FEATURES:
+            self.assertTrue((features[column] == source[column].astype(str)).all())
 
-        ct_feature_columns = [
-            column for column in features.columns if column.startswith("ct_type_")
-        ]
-        self.assertEqual(len(ct_feature_columns), len(CT_TYPES))
-        self.assertTrue((features[ct_feature_columns].sum(axis=1) == 1).all())
+    def test_preprocessing_pipeline_imputes_and_encodes_like_notebook(self):
+        features = self.dataset["features"]
 
-        indication_columns = [
-            column for column in features.columns
-            if column.startswith("ct_indication_")
-        ]
-        self.assertEqual(len(indication_columns), len(CT_INDICATION_GROUPS))
-        self.assertTrue((features[indication_columns].sum(axis=1) == 1).all())
+        prepared = make_preprocessor(scale=False).fit_transform(features)
+        self.assertEqual(prepared.shape, (1359, 29))
+        self.assertFalse(pd.isna(prepared).any())
 
-        egfr_columns = [
-            column for column in features.columns if column.startswith("egfr_stage_")
-        ]
-        self.assertEqual(egfr_columns, [])
+        numeric_imputer = (
+            make_preprocessor(scale=True)
+            .fit(features)
+            .named_transformers_["num"]
+            .named_steps["imputer"]
+        )
+        self.assertAlmostEqual(
+            float(numeric_imputer.statistics_[1]),
+            float(features["weight"].median()),
+        )
 
     def test_severity_definition_for_edge_cases(self):
         base = self.clean.iloc[0].copy()
@@ -147,28 +172,39 @@ class BuildDatasetTests(unittest.TestCase):
     def test_manifest_contains_version_and_thresholds(self):
         metadata = self.dataset["metadata"]
 
-        self.assertEqual(metadata["feature_set_version"], "1.1.0")
-        self.assertEqual(metadata["rows"], 1346)
-        self.assertEqual(metadata["feature_count"], 33)
+        self.assertEqual(metadata["feature_set_version"], "2.0.0")
+        self.assertEqual(metadata["rows"], 1359)
+        self.assertEqual(metadata["feature_count"], 19)
+        self.assertEqual(metadata["feature_columns"], FEATURE_COLUMNS)
+        self.assertIn("CA_AKI_Analysis.ipynb", metadata["feature_policy"])
         self.assertEqual(metadata["target"]["column"], "target_cin")
         self.assertEqual(metadata["target"]["source"], "cin_general")
         self.assertEqual(metadata["target"]["positives"], 161)
         self.assertEqual(metadata["severity"]["classes"], SEVERITY_CLASSES)
         self.assertEqual(
             metadata["severity"]["counts"],
-            {"no_cin": 1185, "cin_non_severe": 135, "cin_severe": 26},
+            {"no_cin": 1198, "cin_non_severe": 135, "cin_severe": 26},
         )
         self.assertEqual(metadata["risk_tiers"]["thresholds"]["low_upper"], 0.05)
+        self.assertEqual(
+            metadata["preprocessing"]["numeric_features"], NUMERIC_FEATURES
+        )
+        self.assertEqual(
+            metadata["preprocessing"]["categorical_features"],
+            CATEGORICAL_FEATURES,
+        )
+        self.assertEqual(metadata["preprocessing"]["min_plausible_weight_kg"], 30)
+        self.assertEqual(metadata["preprocessing"]["implausible_weight_count"], 12)
         self.assertIn(
             "contrast_volume_ml", metadata["excluded_from_features"]
         )
         temporal = metadata["temporal_validation"]
         self.assertEqual(temporal["cutoff_year"], 2023)
-        self.assertEqual(temporal["train_rows"], 859)
+        self.assertEqual(temporal["train_rows"], 871)
         self.assertEqual(temporal["train_positives"], 101)
-        self.assertEqual(temporal["test_rows"], 487)
+        self.assertEqual(temporal["test_rows"], 488)
         self.assertEqual(temporal["test_positives"], 60)
-        self.assertEqual(metadata["date_range"]["min"], "2020-01-24")
+        self.assertEqual(metadata["date_range"]["min"], "2020-01-07")
         self.assertEqual(metadata["date_range"]["max"], "2026-01-11")
 
     def test_save_ml_dataset_writes_files_and_is_deterministic(self):
@@ -185,8 +221,8 @@ class BuildDatasetTests(unittest.TestCase):
             targets = pd.read_csv(first["targets_file"])
             manifest = json.loads(Path(first["manifest_file"]).read_text(encoding="utf-8"))
 
-            self.assertEqual(len(features), 1346)
-            self.assertEqual(len(targets), 1346)
+            self.assertEqual(len(features), 1359)
+            self.assertEqual(len(targets), 1359)
             self.assertEqual(
                 list(targets.columns),
                 ["patient_id", "target_cin", "severity_label", "ct_date"],
@@ -210,12 +246,7 @@ class BuildDatasetTests(unittest.TestCase):
         source = self.clean.head(5).reset_index(drop=True)
         raw_style = source[PRE_CT_INPUT_COLUMNS].copy()
         raw_style["sex"] = raw_style["sex"].map({"male": 1, "female": 2})
-        for column in [
-            "diabetes", "hypertension", "heart_failure", "ckd",
-            "coronary_artery_disease", "peripheral_vascular_disease",
-            "liver_failure", "anemia", "cerebrovascular_disease",
-            "dyslipidemia", "smoking_status", "prior_kidney_transplant",
-        ]:
+        for column in BINARY_FEATURES:
             raw_style[column] = raw_style[column].map({True: "Yes", False: "No"})
 
         self.assertTrue(validate_pre_ct_data(raw_style).empty)
@@ -227,9 +258,15 @@ class BuildDatasetTests(unittest.TestCase):
 
     def test_pre_ct_engineer_features_needs_no_post_ct_columns(self):
         source = self.clean.head(3)[PRE_CT_INPUT_COLUMNS].copy()
-        features = engineer_features(normalize_pre_ct_input(source))
-        self.assertEqual(features.shape, (3, 33))
+        normalized = normalize_pre_ct_input(source)
+        features = engineer_features(normalized)
+        self.assertEqual(features.shape, (3, 19))
         self.assertFalse(features.isna().any().any())
+
+        normalized.loc[0, "weight"] = 20.0
+        features = engineer_features(normalized)
+        self.assertTrue(np.isnan(features.loc[0, "weight"]))
+        self.assertFalse(features.drop(columns=["weight"]).isna().any().any())
 
 
 if __name__ == "__main__":

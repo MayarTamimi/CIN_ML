@@ -83,33 +83,35 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             validate_schema(pd.DataFrame(columns=list(RAW_BASE_ROW)))
 
-    def test_missing_earliest_post_is_error_but_missing_manual_label_is_warning(self):
+    def test_missing_post_ct_fields_are_kept_and_low_weight_is_warning(self):
         rows = [
             make_row(patient_id=1, earliest_post_ct_creatinine=None),
             make_row(patient_id=2, pc_aki_manual=None),
+            make_row(patient_id=3, weight=20.0),
         ]
         issues = validate_rows(rows)
 
-        errors = issues[issues["severity"] == "error"]
+        self.assertEqual(count_error_rows(issues), 0)
         warnings = issues[issues["severity"] == "warning"]
-        self.assertEqual(errors["issue_code"].tolist(), ["missing_value"])
-        self.assertEqual(int(errors.iloc[0]["source_row_number"]), 2)
-        self.assertEqual(warnings["issue_code"].tolist(), ["missing_recoverable_label"])
-        self.assertEqual(count_error_rows(issues), 1)
+        self.assertEqual(warnings["issue_code"].tolist(), ["implausible_weight"])
+        self.assertEqual(int(warnings.iloc[0]["source_row_number"]), 4)
 
-    def test_range_anomalies_flagged_as_errors(self):
+    def test_range_anomalies_flagged_correctly(self):
         rows = [
             make_row(patient_id=3, weight=3.0),
             make_row(patient_id=4, weight=20.0),
             make_row(patient_id=5, age=120),
             make_row(patient_id=6, egfr=250.0),
+            make_row(patient_id=7, weight=250.0),
         ]
         issues = validate_rows(rows)
 
         errors = issues[issues["severity"] == "error"]
-        self.assertEqual(errors["issue_code"].tolist(), ["out_of_range"] * 4)
-        self.assertEqual(errors["column_name"].tolist(), ["weight", "weight", "age", "egfr"])
-        self.assertEqual(count_error_rows(issues), 4)
+        warnings = issues[issues["severity"] == "warning"]
+        self.assertEqual(errors["issue_code"].tolist(), ["out_of_range"] * 3)
+        self.assertEqual(errors["column_name"].tolist(), ["age", "egfr", "weight"])
+        self.assertEqual(warnings["issue_code"].tolist(), ["implausible_weight"] * 2)
+        self.assertEqual(count_error_rows(issues), 3)
 
     def test_invalid_domains_and_date_flag_errors(self):
         rows = [
@@ -161,15 +163,12 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(len(raw), 1359)
         errors = issues[issues["severity"] == "error"]
         warnings = issues[issues["severity"] == "warning"]
-        self.assertEqual(
-            errors["issue_code"].value_counts().to_dict(),
-            {"out_of_range": 12, "missing_value": 1},
-        )
+        self.assertEqual(len(errors), 0)
         self.assertEqual(
             warnings["issue_code"].value_counts().to_dict(),
-            {"missing_recoverable_label": 128},
+            {"implausible_weight": 12},
         )
-        self.assertEqual(count_error_rows(issues), 13)
+        self.assertEqual(count_error_rows(issues), 0)
 
 
 def make_pre_ct_row(**overrides):
@@ -221,6 +220,14 @@ class PreCtValidationTests(unittest.TestCase):
         frame = pd.DataFrame([make_pre_ct_row()])
         validate_pre_ct_data(frame)
         self.assertNotIn("source_row_number", frame.columns)
+
+    def test_pre_ct_low_weight_is_warning_not_error(self):
+        issues = validate_pre_ct_data(
+            pd.DataFrame([make_pre_ct_row(weight=20.0)])
+        )
+        self.assertEqual(count_error_rows(issues), 0)
+        self.assertEqual(issues["issue_code"].tolist(), ["implausible_weight"])
+        self.assertEqual(issues["severity"].tolist(), ["warning"])
 
 
 if __name__ == "__main__":

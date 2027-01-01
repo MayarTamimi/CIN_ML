@@ -44,10 +44,10 @@ RAW_BINARY_COLUMNS = [
 REQUIRED_VALUE_COLUMNS = [
     "patient_id",
     "age",
-    "ct_date",
     "sex",
     "weight",
     "egfr",
+    "baseline_scr_mg_dl",
     "diabetes",
     "hypertension",
     "heart_failure",
@@ -61,23 +61,14 @@ REQUIRED_VALUE_COLUMNS = [
     "smoking_status",
     "ct_type",
     "ct_indication_group",
-    "contrast_volume_ml",
-    "baseline_scr_mg_dl",
-    "earliest_post_ct_creatinine",
-    "peak_creatinine_24_96h",
-    "cin_general_criteria",
-    "kdigo_criteria",
     "prior_kidney_transplant",
-    "discharge_scr_mg_dl",
-    "persistent_renal_dysfunction_day30",
-    "death_within_30_days",
-    "new_rrt_dialysis_within_30_days",
-    "make30",
 ]
+
+MIN_PLAUSIBLE_WEIGHT_KG = 30
 
 NUMERIC_RANGES = {
     "age": (18, 110),
-    "weight": (30, 200),
+    "weight": (1, 200),
     "egfr": (0, 200),
     "contrast_volume_ml": (0, 250),
     "baseline_scr_mg_dl": (0.1, 15),
@@ -267,14 +258,6 @@ def validate_data(data, source_sheet=SOURCE_SHEET):
                     f"Missing required value in {column}", "error", None,
                 ))
 
-        if _is_missing(row.get("pc_aki_manual")):
-            issues.append(_issue(
-                row_number, source_id, "pc_aki_manual",
-                "missing_recoverable_label",
-                "pc_aki_manual is missing; recoverable from cin_general_criteria",
-                "warning", None,
-            ))
-
         patient_id = row.get("patient_id")
         if not _is_missing(patient_id):
             key = str(patient_id)
@@ -296,6 +279,15 @@ def validate_data(data, source_sheet=SOURCE_SHEET):
                 issues.append(_issue(
                     row_number, source_id, column, "invalid_numeric",
                     f"{column} is not numeric", "error", value,
+                ))
+            elif column == "weight" and 0 < number < MIN_PLAUSIBLE_WEIGHT_KG:
+                issues.append(_issue(
+                    row_number, source_id, column, "implausible_weight",
+                    (
+                        f"Adult weight below {MIN_PLAUSIBLE_WEIGHT_KG} kg "
+                        "is physically implausible"
+                    ),
+                    "warning", value,
                 ))
             elif number < low or number > high:
                 issues.append(_issue(
@@ -390,6 +382,15 @@ def validate_pre_ct_data(data, source_sheet=SOURCE_SHEET):
                 issues.append(_issue(
                     row_number, source_id, column, "invalid_numeric",
                     f"{column} is not numeric", "error", value,
+                ))
+            elif column == "weight" and 0 < number < MIN_PLAUSIBLE_WEIGHT_KG:
+                issues.append(_issue(
+                    row_number, source_id, column, "implausible_weight",
+                    (
+                        f"Adult weight below {MIN_PLAUSIBLE_WEIGHT_KG} kg "
+                        "will be treated as missing"
+                    ),
+                    "warning", value,
                 ))
             elif number < low or number > high:
                 issues.append(_issue(

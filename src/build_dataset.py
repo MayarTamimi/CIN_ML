@@ -1,7 +1,6 @@
 import argparse
 import hashlib
 import json
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -15,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INPUT_FILE = PROJECT_ROOT / "data" / "transformed" / "cin_data_clean.csv"
 OUTPUT_DIR = PROJECT_ROOT / "data" / "ml"
 
-FEATURE_SET_VERSION = "1.1.0"
+FEATURE_SET_VERSION = "2.0.0"
 
 CT_TYPES = [
     "Abdominal/Pelvic CT",
@@ -49,17 +48,19 @@ BINARY_FEATURES = [
     "prior_kidney_transplant",
 ]
 
-COMORBIDITY_COUNT_COLUMNS = [
-    "diabetes",
-    "hypertension",
-    "heart_failure",
-    "ckd",
-    "coronary_artery_disease",
-    "peripheral_vascular_disease",
-    "liver_failure",
-    "anemia",
-    "cerebrovascular_disease",
-    "dyslipidemia",
+NUMERIC_FEATURES = ["age", "weight", "egfr", "baseline_scr_mg_dl"]
+CATEGORICAL_FEATURES = ["sex", "ct_type", "ct_indication_group"]
+
+# 19-feature pre-CT whitelist from CA_AKI_Analysis.ipynb.
+FEATURE_COLUMNS = [
+    "age",
+    "sex",
+    "weight",
+    "egfr",
+    "baseline_scr_mg_dl",
+    *BINARY_FEATURES,
+    "ct_type",
+    "ct_indication_group",
 ]
 
 REQUIRED_CLEAN_COLUMNS = [
@@ -77,17 +78,9 @@ REQUIRED_CLEAN_COLUMNS = [
     *BINARY_FEATURES,
 ]
 
-PRE_CT_INPUT_COLUMNS = [
-    "patient_id",
-    "age",
-    "sex",
-    "weight",
-    "egfr",
-    "baseline_scr_mg_dl",
-    *BINARY_FEATURES,
-    "ct_type",
-    "ct_indication_group",
-]
+PRE_CT_INPUT_COLUMNS = ["patient_id", *FEATURE_COLUMNS]
+
+MIN_PLAUSIBLE_WEIGHT_KG = 30
 
 TARGET_COLUMN = "target_cin"
 SEVERITY_COLUMN = "severity_label"
@@ -143,17 +136,12 @@ EXCLUDED_FROM_FEATURES = sorted([
     "new_rrt_dialysis_within_30_days",
     "make30",
     "contrast_volume_ml",
-    "source_sheet",
 ])
 
 RISK_TIER_THRESHOLDS = {
     "low_upper": 0.05,
     "medium_upper": 0.15,
 }
-
-
-def _slug(text):
-    return re.sub(r"[^a-z0-9]+", "_", str(text).strip().lower()).strip("_")
 
 
 def validate_clean_schema(data):
@@ -230,40 +218,19 @@ def compute_severity_label(data):
 def engineer_features(data):
     features = pd.DataFrame(index=data.index)
 
-    features["age"] = data["age"].astype(float)
-    features["weight"] = data["weight"].astype(float)
-    features["egfr"] = data["egfr"].astype(float)
-    features["baseline_scr_mg_dl"] = data["baseline_scr_mg_dl"].astype(float)
+    for column in NUMERIC_FEATURES:
+        features[column] = pd.to_numeric(data[column], errors="coerce").astype(float)
+
+    implausible_weight = features["weight"] < MIN_PLAUSIBLE_WEIGHT_KG
+    features.loc[implausible_weight, "weight"] = float("nan")
 
     for column in BINARY_FEATURES:
         features[column] = data[column].astype(bool).astype(int)
 
-    features["comorbidity_count"] = (
-        data[COMORBIDITY_COUNT_COLUMNS]
-        .astype(bool)
-        .sum(axis=1)
-        .astype(float)
-    )
-    features["weight_to_egfr_ratio"] = data["weight"] / data["egfr"]
-    features["egfr_below_60"] = (data["egfr"] < 60).astype(int)
-    features["baseline_scr_ge_1_3"] = (
-        data["baseline_scr_mg_dl"] >= 1.3
-    ).astype(int)
-    features["age_ge_65"] = (data["age"] >= 65).astype(int)
+    for column in CATEGORICAL_FEATURES:
+        features[column] = data[column].astype(str)
 
-    features["sex_male"] = (data["sex"] == "male").astype(int)
-
-    for ct_type in CT_TYPES:
-        features[f"ct_type_{_slug(ct_type)}"] = (
-            data["ct_type"] == ct_type
-        ).astype(int)
-
-    for indication in CT_INDICATION_GROUPS:
-        features[f"ct_indication_{_slug(indication)}"] = (
-            data["ct_indication_group"] == indication
-        ).astype(int)
-
-    features = features.astype(float)
+    features = features[FEATURE_COLUMNS]
     assert_leakage_safe_features(features.columns)
     return features
 
@@ -310,10 +277,33 @@ def build_manifest(clean_df, features, target, severity):
     test_mask = ~train_mask
     payload = {
         "feature_set_version": FEATURE_SET_VERSION,
+        "feature_policy": (
+            "Explicit 19-feature pre-CT whitelist from "
+            "CA_AKI_Analysis.ipynb"
+        ),
         "rows": int(len(features)),
         "feature_count": int(len(features.columns)),
         "feature_columns": list(features.columns),
         "excluded_from_features": EXCLUDED_FROM_FEATURES,
+        "preprocessing": {
+            "numeric_features": NUMERIC_FEATURES,
+            "binary_features": BINARY_FEATURES,
+            "categorical_features": CATEGORICAL_FEATURES,
+            "numeric_imputer": "median fitted inside model pipeline per fold",
+            "categorical_encoder": (
+                "OneHotEncoder(handle_unknown='ignore') fitted inside "
+                "model pipeline per fold"
+            ),
+            "scaling": "StandardScaler for logistic_regression only",
+            "min_plausible_weight_kg": MIN_PLAUSIBLE_WEIGHT_KG,
+            "weight_rule": (
+                "weights below 30 kg are set to missing and median-imputed "
+                "inside the model pipeline"
+            ),
+            "implausible_weight_count": int(
+                (pd.to_numeric(clean_df["weight"], errors="coerce") < MIN_PLAUSIBLE_WEIGHT_KG).sum()
+            ),
+        },
         "date_range": {
             "min": dates.min().strftime("%Y-%m-%d"),
             "max": dates.max().strftime("%Y-%m-%d"),
