@@ -17,7 +17,7 @@ os.environ.setdefault("SUPABASE_BUCKET", "test-bucket")
 
 import pandas as pd
 
-from src.build_dataset import PRE_CT_INPUT_COLUMNS
+from src.build_dataset import BINARY_FEATURES, PRE_CT_INPUT_COLUMNS
 from src.frontend import (
     build_patient_frame,
     create_server,
@@ -196,6 +196,32 @@ class FrontendServerTests(unittest.TestCase):
         self.assertEqual(result["rows_rejected"], 0)
         self.assertEqual(len(result["predictions"]), 2)
         self.assertIn("experimental_severity", result["predictions"][0])
+
+    def test_excel_upload_accepts_numeric_binary_values_and_blank_weight(self):
+        sample = pd.read_csv(EXAMPLE_INPUT).head(2).copy()
+        for column in BINARY_FEATURES:
+            sample[column] = sample[column].map(
+                {"Yes": 1, "No": 0, True: 1, False: 0}
+            )
+        sample.loc[0, "weight"] = None
+        buffer = io.BytesIO()
+        sample.to_excel(buffer, index=False, engine="openpyxl")
+
+        status, body, _ = self._request(
+            "/api/predict-file?include_severity=1",
+            method="POST",
+            data=buffer.getvalue(),
+            headers={
+                "Content-Type": "application/octet-stream",
+                "X-Filename": quote("demo_patients.xlsx"),
+            },
+        )
+        self.assertEqual(status, 200)
+        result = json.loads(body)
+        self.assertEqual(result["rows_scored"], 2)
+        self.assertEqual(result["rows_rejected"], 0)
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(len(result["predictions"]), 2)
 
     def test_upload_error_returns_bad_request(self):
         status, body, _ = self._request(

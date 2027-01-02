@@ -99,6 +99,8 @@ ALLOWED_DOMAINS = {
 }
 
 YES_NO_DOMAIN = {"yes", "no", "true", "false"}
+PRE_CT_YES_NO_DOMAIN = YES_NO_DOMAIN | {"1", "0"}
+PRE_CT_OPTIONAL_VALUE_COLUMNS = {"weight"}
 
 PRE_CT_REQUIRED_COLUMNS = [
     "patient_id",
@@ -354,6 +356,13 @@ def _normalize_pre_ct_value(column, value):
     return _normalize_text(value)
 
 
+def _normalize_pre_ct_binary(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if float(value).is_integer():
+            return str(int(value))
+    return _normalize_text(value)
+
+
 def validate_pre_ct_data(data, source_sheet=SOURCE_SHEET):
     validate_pre_ct_schema(data)
     frame = data.copy()
@@ -366,6 +375,8 @@ def validate_pre_ct_data(data, source_sheet=SOURCE_SHEET):
         source_id = row.get("patient_id")
 
         for column in PRE_CT_REQUIRED_COLUMNS:
+            if column in PRE_CT_OPTIONAL_VALUE_COLUMNS:
+                continue
             if _is_missing(row.get(column)):
                 issues.append(_issue(
                     row_number, source_id, column, "missing_value",
@@ -417,7 +428,7 @@ def validate_pre_ct_data(data, source_sheet=SOURCE_SHEET):
                 continue
             if isinstance(value, bool):
                 continue
-            if _normalize_text(value) not in YES_NO_DOMAIN:
+            if _normalize_pre_ct_binary(value) not in PRE_CT_YES_NO_DOMAIN:
                 issues.append(_issue(
                     row_number, source_id, column, "invalid_domain",
                     f"{column}={value!r} is not Yes/No",

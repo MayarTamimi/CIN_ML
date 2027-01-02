@@ -266,9 +266,10 @@ prior_kidney_transplant
 Accepted values and ranges:
 
 - `age`: 18-110; `egfr`: 0-200; `baseline_scr_mg_dl`: 0.1-15.
-- `weight`: 0 < weight <= 200. Values below 30 kg are accepted with an
-  `implausible_weight` warning, converted to missing, and median-imputed by the
-  model pipeline; values <= 0 or > 200 are rejected.
+- `weight`: blank or 0 < weight <= 200. Blank values are converted to missing
+  and median-imputed by the model pipeline. Values below 30 kg are accepted
+  with an `implausible_weight` warning, converted to missing, and median-imputed;
+  values <= 0 or > 200 are rejected.
 - `sex`: `1`/`2` or `male`/`female` (normalized to male/female).
 - Binary columns: `Yes`/`No`, `True`/`False`, or `1`/`0`.
 - `ct_type`: `Abdominal/Pelvic CT`, `Thoracic CT`, `Cranial CT`, `Other`,
@@ -315,4 +316,4 @@ python -m src.predict --input examples/pre_ct_input.csv --output examples/pre_ct
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Current verification: **69 tests passing**.
+Current verification: **72 tests passing**.

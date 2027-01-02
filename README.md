@@ -100,7 +100,8 @@ Input must be a CSV with the 20 pre-CT columns listed in
 [docs/MODEL_CARD.md](docs/MODEL_CARD.md). `sex` accepts `1`/`2` or
 `male`/`female`; binary fields accept `Yes`/`No`, `True`/`False`, or `1`/`0`.
 Weights below 30 kg are accepted with a warning and treated as missing, then
-median-imputed by the model pipeline.
+median-imputed by the model pipeline. Blank weight is also accepted and
+median-imputed.
 
 Output columns for the primary model:
 
@@ -135,7 +136,7 @@ optional experimental 3-class severity output.
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Current verification: **69 tests passing**.
+Current verification: **72 tests passing**.
 
 ## Project layout
 

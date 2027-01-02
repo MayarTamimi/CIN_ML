@@ -61,7 +61,7 @@ the frozen `v1.0.0` tag remains at `79dbb3a`.
 - Dataset SHA-256:
   `8fa3c68158df95beb2b73d5ed07d1c89174817bcc93b6ce4d79d5b9a54de5031`
 - Temporal holdout split: 871 train / 488 test rows; 101 / 60 positives.
-- Test suite: **69/69 passing** with
+- Test suite: **72/72 passing** with
   `python -m unittest discover -s tests -p "test_*.py" -v`.
 - Example inference: 3 synthetic rows scored successfully with
   `random_forest_calibrated`, feature set `2.0.0`.

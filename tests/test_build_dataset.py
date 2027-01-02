@@ -256,6 +256,20 @@ class BuildDatasetTests(unittest.TestCase):
 
         pd.testing.assert_frame_equal(inferred_features, expected_features)
 
+    def test_pre_ct_input_accepts_numeric_yes_no_values(self):
+        source = self.clean.head(5).reset_index(drop=True)
+        raw_style = source[PRE_CT_INPUT_COLUMNS].copy()
+        raw_style["sex"] = raw_style["sex"].map({"male": "male", "female": "female"})
+        for column in BINARY_FEATURES:
+            raw_style[column] = raw_style[column].astype(int)
+
+        self.assertTrue(validate_pre_ct_data(raw_style).empty)
+        normalized = normalize_pre_ct_input(raw_style)
+        inferred_features = engineer_features(normalized)
+        expected_features = engineer_features(source)
+
+        pd.testing.assert_frame_equal(inferred_features, expected_features)
+
     def test_pre_ct_engineer_features_needs_no_post_ct_columns(self):
         source = self.clean.head(3)[PRE_CT_INPUT_COLUMNS].copy()
         normalized = normalize_pre_ct_input(source)

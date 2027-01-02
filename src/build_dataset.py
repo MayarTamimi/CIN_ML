@@ -100,6 +100,8 @@ YES_NO_INPUT_MAP = {
     "false": False,
     "1": True,
     "0": False,
+    "1.0": True,
+    "0.0": False,
 }
 
 _CT_TYPE_LOOKUP = {value.lower(): value for value in CT_TYPES}

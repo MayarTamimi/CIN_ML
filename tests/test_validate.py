@@ -203,7 +203,7 @@ class PreCtValidationTests(unittest.TestCase):
     def test_pre_ct_validation_reports_ranges_domains_and_missing(self):
         rows = [
             make_pre_ct_row(patient_id="bad-row", age=150, sex="x", diabetes="maybe"),
-            make_pre_ct_row(patient_id="missing-row", weight=None, egfr="abc"),
+            make_pre_ct_row(patient_id="missing-row", weight="abc", egfr=None),
         ]
         issues = validate_pre_ct_data(pd.DataFrame(rows))
         errors = issues[issues["severity"] == "error"]
@@ -215,6 +215,21 @@ class PreCtValidationTests(unittest.TestCase):
             set(errors["column_name"]),
             {"age", "sex", "diabetes", "weight", "egfr"},
         )
+
+    def test_pre_ct_accepts_numeric_yes_no_and_blank_weight(self):
+        rows = [
+            make_pre_ct_row(
+                patient_id="numeric-binaries",
+                sex="male",
+                diabetes=1,
+                hypertension=0.0,
+                ckd="1",
+                smoking_status="0",
+            ),
+            make_pre_ct_row(patient_id="blank-weight", weight=None),
+        ]
+        issues = validate_pre_ct_data(pd.DataFrame(rows))
+        self.assertTrue(issues.empty)
 
     def test_pre_ct_validation_does_not_mutate_input(self):
         frame = pd.DataFrame([make_pre_ct_row()])
