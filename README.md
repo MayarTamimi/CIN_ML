@@ -126,9 +126,16 @@ The frontend provides two modes:
   row, or download the Excel template from the page.
 
 Results are shown in the browser and printed to the server terminal. You can
-also print the results page with the browser's print button. The frontend uses
-the same validation and model artifacts as the inference CLI, including
-optional experimental 3-class severity output.
+also print the results page with the browser's print button. The public page
+shows patient predictions only; model metadata and the experimental 3-class
+severity option are available in the local admin view:
+
+```text
+http://127.0.0.1:8000/admin
+```
+
+The admin view is local-only and has no authentication; add access control
+before exposing the server beyond `127.0.0.1`.
 
 ### Tests
 
@@ -136,7 +143,7 @@ optional experimental 3-class severity output.
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Current verification: **72 tests passing**.
+Current verification: **73 tests passing**.
 
 ## Project layout
 
@@ -153,7 +160,7 @@ src/build_dataset.py  Leakage-safe pre-CT feature engineering and dataset export
 src/model.py          Model comparison, calibration, temporal validation, metrics
 src/predict.py        Pre-CT inference module and CLI
 src/frontend.py       Simple web frontend/API server for single-patient or file scoring
-frontend/index.html   Frontend page (single patient form + Excel/CSV upload)
+frontend/index.html   Frontend page (public scoring view + /admin mode)
 src/pipeline.py       Orchestrates Extract/Transform/Load and ML export
 sql/                  Supabase table creation SQL
 scripts/              Connection/storage diagnostic scripts

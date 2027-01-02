@@ -4,6 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CIN Risk Prediction</title>
+  <script>
+    if (window.location.pathname.replace(/\/+$/, "") === "/admin") {
+      document.documentElement.classList.add("admin-mode");
+    }
+  </script>
   <style>
     :root {
       --bg: #f4f7fb;
@@ -144,6 +149,10 @@
       white-space: pre-wrap;
     }
     .hidden { display: none !important; }
+    .admin-only { display: none !important; }
+    html.admin-mode .inline-check.admin-only { display: flex !important; }
+    html.admin-mode .admin-panel { display: block !important; }
+    .admin-panel h2 { margin: 0 0 6px; font-size: 1.1rem; }
     #results-section { margin-top: 22px; }
     .results-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
     .results-head h2 { margin: 0; font-size: 1.25rem; }
@@ -198,6 +207,18 @@
       substitute for clinical judgement. Predictions are based on a
       retrospective single-site dataset and have not been externally validated.
     </div>
+
+    <section class="card admin-only admin-panel no-print">
+      <h2>Admin view</h2>
+      <p class="hint" style="margin-top:0">
+        Model metadata and experimental 3-class severity controls are only shown
+        on this admin page.
+      </p>
+      <div id="admin-health" class="summary-grid"></div>
+      <p class="hint" style="margin-bottom:0">
+        <a class="secondary" href="/">Open the public scoring page</a>
+      </p>
+    </section>
 
     <section class="card no-print">
       <div class="tabs" role="tablist">
@@ -276,7 +297,7 @@
             </div>
           </fieldset>
 
-          <label class="inline-check">
+          <label class="inline-check admin-only">
             <input id="single-include-severity" type="checkbox">
             Include experimental 3-class severity output (not for clinical decisions)
           </label>
@@ -304,7 +325,7 @@
             Need a starting point?
             <a class="secondary" href="/api/template" download="cin_pre_ct_template.xlsx">Download Excel template</a>
           </p>
-          <label class="inline-check">
+          <label class="inline-check admin-only">
             <input id="file-include-severity" type="checkbox">
             Include experimental 3-class severity output (not for clinical decisions)
           </label>
@@ -354,6 +375,14 @@
       "liver_failure", "anemia", "cerebrovascular_disease",
       "dyslipidemia", "smoking_status", "prior_kidney_transplant"
     ];
+    const IS_ADMIN = document.documentElement.classList.contains("admin-mode");
+    const PUBLIC_PREDICTION_COLUMNS = [
+      "patient_id", "cin_probability", "risk_tier", "high_risk_flag",
+      "flag_threshold"
+    ];
+    const ADMIN_PREDICTION_COLUMNS = [
+      ...PUBLIC_PREDICTION_COLUMNS, "model_name", "feature_set_version"
+    ];
     const LABELS = {
       patient_id: "Patient ID",
       cin_probability: "CIN probability",
@@ -377,6 +406,7 @@
     const predictionsTable = document.getElementById("predictions-table");
     const issuesBlock = document.getElementById("issues-block");
     const issuesTable = document.getElementById("issues-table");
+    const adminHealth = document.getElementById("admin-health");
 
     function showError(message) {
       errorBox.textContent = message;
@@ -474,7 +504,7 @@
       });
     }
 
-    function addStat(label, value, extraClass) {
+    function addStat(label, value, extraClass, container) {
       const div = document.createElement("div");
       div.className = "stat";
       const labelEl = document.createElement("div");
@@ -485,7 +515,25 @@
       if (extraClass) valueEl.classList.add(extraClass);
       valueEl.textContent = value;
       div.append(labelEl, valueEl);
-      summaryCards.appendChild(div);
+      (container || summaryCards).appendChild(div);
+    }
+
+    async function loadAdminHealth() {
+      if (!IS_ADMIN || !adminHealth) return;
+      try {
+        const response = await fetch("/api/health");
+        const health = await readJsonResponse(response);
+        addStat("Status", displayValue("status", health.status), null, adminHealth);
+        addStat("Model", displayValue("model_name", health.model_name), null, adminHealth);
+        addStat(
+          "Feature set",
+          displayValue("feature_set_version", health.feature_set_version),
+          null,
+          adminHealth
+        );
+      } catch (error) {
+        adminHealth.textContent = `Could not load model info: ${error.message}`;
+      }
     }
 
     function renderResult(result) {
@@ -511,26 +559,41 @@
           `tier-${row.risk_tier}`
         );
         addStat("High-risk flag", row.high_risk_flag ? "Yes" : "No");
-        if (row.experimental_severity !== undefined) {
+        if (IS_ADMIN) {
+          if (row.experimental_severity !== undefined) {
+            addStat(
+              "Experimental severity",
+              displayValue("experimental_severity", row.experimental_severity)
+            );
+          }
+          addStat("Model", displayValue("model_name", row.model_name));
           addStat(
-            "Experimental severity",
-            displayValue("experimental_severity", row.experimental_severity)
+            "Feature set",
+            displayValue("feature_set_version", row.feature_set_version)
           );
         }
-        addStat("Model", displayValue("model_name", row.model_name));
       } else {
         addStat("Rows scored", String(result.rows_scored));
         addStat("Rows rejected", String(result.rows_rejected));
         addStat("High-risk flags", `${highRiskCount} / ${predictions.length}`);
-        addStat("Feature set", predictions[0]?.feature_set_version || "—");
+        if (IS_ADMIN) {
+          addStat("Model", displayValue("model_name", predictions[0]?.model_name));
+          addStat(
+            "Feature set",
+            displayValue("feature_set_version", predictions[0]?.feature_set_version)
+          );
+        }
       }
 
-      const predictionColumns = predictions.length
-        ? Object.keys(predictions[0])
-        : [
-            "patient_id", "cin_probability", "risk_tier", "high_risk_flag",
-            "flag_threshold", "model_name", "feature_set_version"
-          ];
+      const hasSeverity = predictions.some(
+        (row) => row.experimental_severity !== undefined
+      );
+      const predictionColumns = IS_ADMIN
+        ? [
+            ...ADMIN_PREDICTION_COLUMNS,
+            ...(hasSeverity ? ["experimental_severity"] : [])
+          ]
+        : PUBLIC_PREDICTION_COLUMNS;
       buildTable(predictionsTable, predictionColumns, predictions);
 
       if (issues.length) {
@@ -541,7 +604,6 @@
         issuesBlock.classList.add("hidden");
         clearTable(issuesTable);
       }
-      console.log("CIN prediction result", result);
     }
 
     async function readJsonResponse(response) {
@@ -591,7 +653,8 @@
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({
             patient: payload,
-            include_severity: document.getElementById("single-include-severity").checked
+            include_severity: IS_ADMIN &&
+              document.getElementById("single-include-severity").checked
           })
         });
         renderResult(await readJsonResponse(response));
@@ -614,7 +677,8 @@
 
       setBusy(button, true, "Scoring...");
       try {
-        const includeSeverity = document.getElementById("file-include-severity").checked;
+        const includeSeverity = IS_ADMIN &&
+          document.getElementById("file-include-severity").checked;
         const response = await fetch(
           `/api/predict-file?include_severity=${includeSeverity ? "1" : "0"}`,
           {
@@ -633,6 +697,8 @@
         setBusy(button, false);
       }
     });
+
+    loadAdminHealth();
   </script>
 </body>
 </html>

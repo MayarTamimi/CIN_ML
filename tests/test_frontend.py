@@ -119,6 +119,13 @@ class FrontendServerTests(unittest.TestCase):
         self.assertEqual(health["feature_set_version"], "2.0.0")
         self.assertEqual(health["model_name"], "random_forest_calibrated")
 
+    def test_serves_admin_view(self):
+        status, body, headers = self._request("/admin")
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers["Content-Type"])
+        self.assertIn(b"Admin view", body)
+        self.assertIn(b"admin-mode", body)
+
     def test_template_download_contains_required_columns(self):
         status, body, headers = self._request("/api/template")
         self.assertEqual(status, 200)

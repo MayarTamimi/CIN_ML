@@ -161,7 +161,7 @@ class FrontendHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path in ("/", "/index.html"):
+        if parsed.path in ("/", "/index.html", "/admin", "/admin/"):
             try:
                 html = FRONTEND_HTML.read_bytes()
             except OSError:
